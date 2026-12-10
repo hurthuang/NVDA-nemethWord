@@ -1,0 +1,497 @@
+# Nemeth 數學式輸入（原型）
+# NVDA+Alt+W：在 Word 裡開輸入框，用點字顯示器的點字鍵或一般鍵盤的六點鍵（F D S J K L）
+#   打 Nemeth，Enter 轉成 LaTeX 交給 Word 變成數學式，插入後用 MathCAT 念出來。
+#   游標在數學式上（含緊接在右邊）時改成修改：填入原本打的 Nemeth（存在文件變數），
+#   沒有就用 MathCAT 轉；Enter 整個換掉（一個復原步驟）。
+# NVDA+Alt+Shift+W：念出游標所在的數學式；按兩下進入 MathCAT 瀏覽。
+import ctypes
+import os
+import sys
+
+import wx
+
+import api
+import braille
+import globalCommands
+import globalPluginHandler
+import inputCore
+import gui
+import mathPres
+import speech
+import ui
+from logHandler import log
+from scriptHandler import getLastScriptRepeatCount, script
+
+from . import wordMath
+
+try:
+	from braille.input.gesture import BrailleInputGesture
+except ImportError:  # 2026.1 以前
+	from brailleInput import BrailleInputGesture
+
+_LIB = os.path.join(os.path.dirname(__file__), "lib")
+if _LIB not in sys.path:
+	sys.path.insert(0, _LIB)
+
+CATEGORY = "Nemeth 數學式輸入"
+_MATH_GESTURE = inputCore.normalizeGestureIdentifier("kb:NVDA+alt+m")
+BLANK = "⠀"
+# 六點鍵：F D S J K L = 1 2 3 4 5 6
+SIX_KEYS = {ord("F"): 0x01, ord("D"): 0x02, ord("S"): 0x04, ord("J"): 0x08, ord("K"): 0x10, ord("L"): 0x20}
+
+
+def dotsText(cell):
+	bits = ord(cell) - 0x2800
+	if bits == 0:
+		return "空方"
+	return " ".join(str(i + 1) for i in range(8) if bits & (1 << i))
+
+
+def isBraille(ch):
+	return 0x2800 <= ord(ch) <= 0x28FF
+
+
+# ── 輸入框開著時暫停豪點輸入法 ──
+# 豪點在最底層攔下 F D S J K L、自己打出注音或英文，輸入框收不到六點鍵。
+# （點字輸入法助手、PC Keyboard Braille Input 是轉成點字鍵交給 NVDA，不受影響。）
+_OWNER = "nemethWord"
+
+
+def _sixdPlugin():
+	for p in list(globalPluginHandler.runningPlugins):
+		if type(p).__module__.split(".")[-1] == "sixdIME":
+			return p
+	return None
+
+
+class SixdPause:
+	def __init__(self):
+		self._plugin = None
+		self._oldMode = None
+
+	def pause(self):
+		if self._plugin:
+			return
+		p = _sixdPlugin()
+		if not p:
+			log.info("nemethWord: 6d-IME not running")
+			return
+		try:
+			if hasattr(p, "pause"):
+				p.pause(_OWNER)
+				self._plugin = p
+			elif not hasattr(p, "_mode"):
+				raise AttributeError("6d-IME has neither pause nor _mode")
+			elif p._mode is not None:
+				# 舊版豪點沒有 pause：暫時把模式設成關閉（不切輸入法），之後設回去
+				self._oldMode = p._mode
+				p._mode = None
+				self._plugin = p
+		except Exception:
+			# 不認得的豪點版本：不亂改，請學生自己關（等輸入框的報讀念完再說）
+			log.exception("nemethWord: pause 6d-IME")
+			self._plugin = None
+			wx.CallLater(1500, ui.message, "豪點輸入法如果開著，請先關掉再輸入")
+			return
+		if self._plugin:
+			log.info("nemethWord: pause 6d-IME (old mode %r)" % (self._oldMode,))
+
+	def resume(self):
+		p, self._plugin = self._plugin, None
+		if not p:
+			return
+		try:
+			if hasattr(p, "resume"):
+				p.resume(_OWNER)
+			elif p._mode is None:  # 使用者在輸入框裡自己開了豪點就不蓋掉
+				p._mode = self._oldMode
+		except Exception:
+			log.exception("nemethWord: resume 6d-IME")
+		self._oldMode = None
+		log.info("nemethWord: resume 6d-IME")
+
+
+def disableIme(hwnd):
+	# 這個輸入框不接輸入法（微軟注音中文模式會把 F D S 拿去組字）；只影響這個輸入框
+	try:
+		imm32 = ctypes.windll.imm32
+		imm32.ImmAssociateContextEx.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+		if not imm32.ImmAssociateContextEx(hwnd, None, 0):
+			log.info("nemethWord: ImmAssociateContextEx failed")
+	except Exception:
+		log.exception("nemethWord: disable IME")
+
+
+class NemethDialog(wx.Dialog):
+	def __init__(self, parent, title="輸入 Nemeth 數學式", initial="", action="插入", check=None):
+		super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.STAY_ON_TOP)
+		self.result = None
+		# check(brl) 回傳 None（讀得懂）或 (說明, 第幾方或 None)；讀不懂就不關輸入框
+		self._check = check
+		self._down = set()
+		self._chord = 0
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		label = wx.StaticText(self, label="Nemeth 點字（Enter %s，Esc 取消）" % action)
+		sizer.Add(label, 0, wx.ALL, 8)
+		self.edit = wx.TextCtrl(self, style=wx.TE_PROCESS_ENTER)
+		# 字放大（低視力學生也看得到）；點字用 Segoe UI Symbol，它有完整的點字字元
+		label.SetFont(wx.Font(16, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
+		self.edit.SetFont(wx.Font(32, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL,
+			faceName="Segoe UI Symbol"))
+		self.edit.SetMinSize((self.FromDIP(900), -1))
+		sizer.Add(self.edit, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+		self.SetSizerAndFit(sizer)
+		self.edit.Bind(wx.EVT_KEY_DOWN, self.onKeyDown)
+		self.edit.Bind(wx.EVT_KEY_UP, self.onKeyUp)
+		self.edit.Bind(wx.EVT_CHAR, self.onChar)
+		self.edit.Bind(wx.EVT_TEXT_ENTER, self.onEnter)
+		# 沒有取消按鈕時 wx 不會把 Esc 當取消，自己接
+		self.Bind(wx.EVT_CHAR_HOOK, self.onCharHook)
+		if initial:
+			self.edit.SetValue(initial)
+			self.edit.SetInsertionPointEnd()
+		self.edit.SetFocus()
+		self.Bind(wx.EVT_SHOW, self.onShow)
+		disableIme(self.edit.GetHandle())
+		# 輸入框開著時暫停豪點（開之前暫停，關掉時恢復）
+		self._sixd = SixdPause()
+		self.Bind(wx.EVT_WINDOW_DESTROY, lambda e: (self._sixd.resume(), e.Skip()))
+
+	def onShow(self, evt):
+		evt.Skip()
+		if evt.IsShown():
+			wx.CallAfter(self._bringToFront, 0)
+
+	def _bringToFront(self, tries):
+		# 有時候對話框跳出來不在最前景，螢幕報讀不會發現：確認一下，不在就再拉一次
+		if not self:
+			return
+		hwnd = self.GetHandle()
+		user32 = ctypes.windll.user32
+		if user32.GetForegroundWindow() != hwnd:
+			self.Raise()
+			user32.SetForegroundWindow(hwnd)
+		self.edit.SetFocus()
+		if user32.GetForegroundWindow() == hwnd:
+			if tries:
+				log.info("nemethWord: dialog brought to front after %d tries" % tries)
+			return
+		if tries < 5:
+			wx.CallLater(150, self._bringToFront, tries + 1)
+		else:
+			log.info("nemethWord: dialog not in foreground")
+			ui.message("輸入框沒有跳到最前面，請按 Alt+Tab 切過去")
+
+	def hasFocus(self):
+		try:
+			return api.getFocusObject().windowHandle == self.edit.GetHandle()
+		except Exception:
+			return False
+
+	def insertCell(self, cell):
+		# 不念點位：點字顯示器上就看得到（使用者 2026-12-09：一直念點位很吵）
+		self.edit.WriteText(cell)
+
+	# ── 一般鍵盤六點鍵：同時按下的鍵全部放開時算一方 ──
+	def onKeyDown(self, evt):
+		code = evt.GetKeyCode()
+		if code in SIX_KEYS and not evt.HasAnyModifiers():
+			if code not in self._down:
+				self._down.add(code)
+				self._chord |= SIX_KEYS[code]
+			return
+		evt.Skip()
+
+	def onKeyUp(self, evt):
+		code = evt.GetKeyCode()
+		if code in SIX_KEYS:
+			self._down.discard(code)
+			if not self._down and self._chord:
+				cell = chr(0x2800 | self._chord)
+				self._chord = 0
+				self.insertCell(cell)
+			return
+		evt.Skip()
+
+	def onChar(self, evt):
+		code = evt.GetKeyCode()
+		if code == wx.WXK_SPACE:
+			self.insertCell(BLANK)
+			return
+		if code < 32 or code >= wx.WXK_START or code == wx.WXK_DELETE:
+			evt.Skip()
+			return
+		ch = chr(evt.GetUnicodeKey() or code)
+		if isBraille(ch):
+			evt.Skip()
+		# 其他字元不收：輸入框裡只有點字
+
+	def onCharHook(self, evt):
+		if evt.GetKeyCode() == wx.WXK_ESCAPE and not evt.HasAnyModifiers():
+			self.EndModal(wx.ID_CANCEL)
+			return
+		evt.Skip()
+
+	def onEnter(self, evt):
+		raw = self.edit.GetValue().replace(" ", BLANK)
+		brl = raw.strip(BLANK)
+		if not brl:
+			ui.message("還沒有輸入")
+			return
+		if self._check:
+			err = self._check(brl)
+			if err:
+				msg, col = err
+				# 打錯不關輸入框：點字留著，游標移到讀不懂的那一方
+				lead = len(raw) - len(raw.lstrip(BLANK))
+				pos = lead + col - 1 if col else len(raw)
+				self.edit.SetInsertionPoint(max(0, min(pos, len(raw))))
+				ui.message(msg)
+				return
+		self.result = brl
+		self.EndModal(wx.ID_OK)
+
+
+class GlobalPlugin(globalPluginHandler.GlobalPlugin):
+	scriptCategory = CATEGORY
+
+	def __init__(self):
+		super().__init__()
+		log.info("nemethWord: loaded, math gesture %s" % _MATH_GESTURE)
+		self._dlg = None
+		self._translator = None
+
+	def terminate(self):
+		if self._dlg:
+			try:
+				self._dlg.Destroy()
+			except Exception:
+				pass
+		super().terminate()
+
+	def _toLatex(self, brl):
+		if self._translator is None:
+			from .nemeth.translator import Nemeth2LaTeXTranslator
+			self._translator = Nemeth2LaTeXTranslator()
+		# 結尾補一個空方：關係符號（⠀⠨⠅ 等號）打在最後、後面沒空方時，
+		# A8M 會把 ⠨⠅ 當成希臘字母 κ。補了空方 vi-tools 209 筆結果都不變。
+		return self._translator.translate(brl + BLANK).strip()
+
+	# ── 點字顯示器的點字鍵：輸入框有焦點時直接收點位，不經過點字輸入表 ──
+	def getScript(self, gesture):
+		# NVDA+Alt+M（NVDA 內建「與數學內容互動」）：NVDA 認不得 Word 原生數學式，會說「非數學」；
+		# 在 Word 裡就先由我們接手，游標不在數學式上再交回 NVDA
+		ids = getattr(gesture, "normalizedIdentifiers", ()) or ()
+		if _MATH_GESTURE in ids and self._inWord():
+			log.info("nemethWord: take over %s" % (list(ids),))
+			return self._interactOrCore
+		dlg = self._dlg
+		if dlg and isinstance(gesture, BrailleInputGesture) and dlg.hasFocus():
+			dots = getattr(gesture, "dots", 0) or 0
+			space = getattr(gesture, "space", False)
+			if not space and dots and not dots & 0xC0:
+				return lambda g: dlg.insertCell(chr(0x2800 | dots))
+			if space and not dots:
+				return lambda g: dlg.insertCell(BLANK)
+		return super().getScript(gesture)
+
+	def event_typedCharacter(self, obj, nextHandler, ch=None):
+		# 輸入框裡我們自己念點位，不要 NVDA 再念 f、d、s
+		if self._dlg and self._dlg.hasFocus():
+			return
+		nextHandler()
+
+	def _inWord(self):
+		focus = api.getFocusObject()
+		app = getattr(focus, "appModule", None)
+		return focus if app and app.appName == "winword" else None
+
+	@script(description="在 Word 裡輸入 Nemeth 數學式", gesture="kb:NVDA+alt+w")
+	def script_inputNemeth(self, gesture):
+		log.info("nemethWord: NVDA+Alt+W %s" % (list(getattr(gesture, "normalizedIdentifiers", ())),))
+		focus = self._inWord()
+		if not focus:
+			ui.message("只能在 Word 文件裡使用")
+			return
+		try:
+			app = wordMath.getWordApp(focus)
+		except Exception:
+			log.exception("nemethWord: Word")
+			ui.message("找不到 Word")
+			return
+		if self._dlg:
+			log.info("nemethWord: dialog already open")
+			self._dlg._bringToFront(0)
+			return
+		# 游標在數學式上（含緊接在右邊）：修改這個數學式；要在數學式後面再插一個，先打空格
+		edit = None
+		try:
+			om = wordMath.mathAtCaret(app)
+			if om:
+				edit = self._prepareEdit(app, om)
+		except Exception:
+			log.exception("nemethWord: prepare edit")
+			ui.message("讀不到游標所在的數學式")
+			return
+		log.info("nemethWord: open dialog (doc %s, caret %s, edit %s)" % (
+			app.ActiveDocument.Name, app.Selection.Start, edit and (edit["source"], edit["brl"])))
+		if edit:
+			title = "修改 Nemeth 數學式"
+			if edit["source"] == "mathcat":
+				title += "（從 Word 數學式轉回的點字，寫法可能跟原本打的不同）"
+			if not edit["ok"]:
+				title += "（裡面有讀不懂的地方，請檢查）"
+			self._dlg = NemethDialog(gui.mainFrame, title=title, initial=edit["brl"],
+				action="換掉原本的數學式", check=self._checkNemeth)
+		else:
+			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
+
+		def done(res):
+			dlg, self._dlg = self._dlg, None
+			brl = dlg.result if res == wx.ID_OK else None
+			dlg._sixd.resume()
+			dlg.Destroy()
+			log.info("nemethWord: dialog closed res=%s brl=%r" % (res, brl))
+			if not brl:
+				return
+			if edit and brl == edit["brl"].replace(" ", BLANK).strip(BLANK):
+				self._afterWordFocus(lambda: ui.message("沒有改"))
+				return
+			self._afterWordFocus(lambda: self._convertAndInsert(app, brl, edit))
+
+		self._dlg._sixd.pause()
+		gui.runScriptModalDialog(self._dlg, done)
+
+	def _afterWordFocus(self, func, tries=0):
+		# 等焦點回到 Word 再做，不然 Word 的焦點報讀會蓋掉我們念的
+		if self._inWord() or tries >= 30:
+			wx.CallLater(250, func)
+		else:
+			wx.CallLater(100, self._afterWordFocus, func, tries + 1)
+
+	def _prepareEdit(self, app, om):
+		"""取出數學式要填進輸入框的 Nemeth：學生自己打的（存在文件變數）優先，沒有就用 MathCAT 轉。"""
+		mml = wordMath.ommlToMathMl(app, om)
+		key = wordMath.mathKey(mml)
+		brl = wordMath.getStoredNemeth(app.ActiveDocument, key)
+		source = "stored"
+		if not brl:
+			brl = wordMath.mathcatNemeth(mml).replace(" ", BLANK).strip(BLANK)
+			source = "mathcat"
+		# 改之前先確認轉得回去：讀不懂的地方要提醒，不然學生只改一個字也插不回去
+		try:
+			self._toLatex(brl)
+			ok = True
+		except Exception as e:
+			log.info("nemethWord: edit text not parseable %r: %s" % (brl, e))
+			ok = False
+		return {"om": om, "key": key, "brl": brl, "source": source, "ok": ok}
+
+	def _checkNemeth(self, brl):
+		try:
+			self._toLatex(brl)
+			return None
+		except Exception as e:
+			log.info("nemethWord: parse failed %r: %s" % (brl, e))
+			col = getattr(e, "column", None)
+			if isinstance(col, int) and 0 < col <= len(brl):
+				return ("看不懂第 %d 方，游標在那一方前面" % col, col)
+			return ("看不懂這個式子，可能少了結束記號，游標在最後面", None)
+
+	def _convertAndInsert(self, app, brl, edit=None):
+		verb = "修改" if edit else "插入"
+		try:
+			latex = self._toLatex(brl)
+		except Exception as e:
+			log.info("nemethWord: parse failed %r: %s" % (brl, e))
+			col = getattr(e, "column", None)
+			if isinstance(col, int) and col > 0:
+				ui.message("看不懂第 %d 方，沒有%s" % (col, verb))
+			else:
+				ui.message("看不懂這個式子（可能少了結束記號），沒有%s" % verb)
+			return
+		try:
+			om, built = wordMath.insertLatex(app, latex, replace=edit["om"] if edit else None)
+		except Exception:
+			log.exception("nemethWord: %s %r" % (verb, latex))
+			ui.message(verb + " Word 失敗")
+			return
+		log.info("nemethWord: %s -> %s ; built %r at %s-%s" % (brl, latex, built, om.Range.Start, om.Range.End))
+		if "\\" in built:
+			ui.message("Word 沒有轉成數學式，請確認 Word 方程式的輸入格式是 LaTeX"
+				+ ("；按 Ctrl+Z 可以拿回原本的數學式" if edit else ""))
+			return
+		mml = self._present(app, om, prefix="已" + verb)
+		if mml:
+			try:
+				doc = app.ActiveDocument
+				if edit:
+					wordMath.dropNemeth(doc, edit["key"])
+				wordMath.storeNemeth(doc, wordMath.mathKey(mml), brl)
+			except Exception:
+				log.exception("nemethWord: store nemeth")
+
+	def _present(self, app, om, prefix=None):
+		try:
+			mml = wordMath.ommlToMathMl(app, om)
+		except Exception:
+			log.exception("nemethWord: omml->mathml")
+			ui.message((prefix + "，" if prefix else "") + "但念不出來")
+			return None
+		log.debug("nemethWord mathml: %s" % mml)
+		seq = []
+		if prefix:
+			seq.append(prefix)
+		if mathPres.speechProvider:
+			try:
+				seq.extend(mathPres.speechProvider.getSpeechForMathMl(mml))
+			except Exception:
+				log.exception("nemethWord: speech")
+		speech.speak(seq)
+		if mathPres.brailleProvider:
+			try:
+				braille.handler.message(mathPres.brailleProvider.getBrailleForMathMl(mml))
+			except Exception:
+				log.exception("nemethWord: braille")
+		return mml
+
+	def _interactOrCore(self, gesture):
+		om = None
+		try:
+			app = wordMath.getWordApp(api.getFocusObject())
+			om = wordMath.mathAtCaret(app)
+		except Exception:
+			log.exception("nemethWord: interact lookup")
+		if not om:
+			globalCommands.commands.script_interactWithMath(gesture)
+			return
+		try:
+			mathPres.interactionProvider.interactWithMathMl(wordMath.ommlToMathMl(app, om))
+		except Exception:
+			log.exception("nemethWord: interact")
+			ui.message("沒辦法瀏覽這個數學式")
+
+	@script(description="念出游標所在的數學式；按兩下在數學式裡瀏覽", gesture="kb:NVDA+alt+shift+w")
+	def script_readMath(self, gesture):
+		focus = self._inWord()
+		if not focus:
+			ui.message("只能在 Word 文件裡使用")
+			return
+		try:
+			app = wordMath.getWordApp(focus)
+			om = wordMath.mathAtCaret(app)
+		except Exception:
+			log.exception("nemethWord: read")
+			ui.message("讀不到 Word")
+			return
+		if not om:
+			ui.message("游標不在數學式上")
+			return
+		if getLastScriptRepeatCount() >= 1 and mathPres.interactionProvider:
+			try:
+				mathPres.interactionProvider.interactWithMathMl(wordMath.ommlToMathMl(app, om))
+			except Exception:
+				log.exception("nemethWord: interact")
+				ui.message("沒辦法瀏覽這個數學式")
+			return
+		self._present(app, om)

@@ -1,0 +1,155 @@
+# Word 數學式：插入 LaTeX 轉成 OMML、取出 OMML 轉成 MathML
+import hashlib
+import os
+import re
+
+import comtypes.client
+
+OMML_NS = (
+	'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" '
+	'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+)
+
+
+def getWordApp(focus):
+	"""從 NVDA 的焦點物件取 Word.Application；拿不到就找執行中的 Word。"""
+	try:
+		app = focus.WinwordApplicationObject
+		if app:
+			return app
+	except Exception:
+		pass
+	return comtypes.client.GetActiveObject("Word.Application", dynamic=True)
+
+
+def insertLatex(app, latex, replace=None):
+	"""在游標處插入 LaTeX，交給 Word 轉成數學式；replace 是要換掉的數學式（OMath）。
+	整個動作是一個復原步驟。回傳 (OMath 物件, 轉好後的文字)。"""
+	sel = app.Selection
+	undo = app.UndoRecord
+	undo.StartCustomRecord("修改數學式" if replace is not None else "插入數學式")
+	try:
+		if replace is not None:
+			r = replace.Range
+			start = r.Start
+			app.ActiveDocument.Range(start, r.End).Delete()
+			sel.SetRange(start, start)
+		rng = sel.Range
+		rng.Text = latex
+		mathRange = rng.OMaths.Add(rng)
+		om = mathRange.OMaths.Item(1)
+		_buildUpAsLatex(app, om)
+		end = om.Range.End
+		sel.SetRange(end, end)
+		# 游標停在數學式尾端時還在數學區裡（接著打的字會變成數學式），
+		# 往右一次離開數學區，位置不變（同在 Word 裡按一次右鍵）
+		sel.MoveRight(1, 1)
+		built = om.Range.Text or ""
+	finally:
+		undo.EndCustomRecord()
+	return om, built
+
+
+# Word 方程式的輸入格式（LaTeX／UnicodeMath）沒有 COM 屬性，只能用功能區按鈕切換；
+# 按鈕要游標在數學區裡才能用
+_LATEX_BTN = "EquationLaTexFormat"
+_UNICODE_BTN = "EquationUnicodeFormat"
+
+
+def _buildUpAsLatex(app, om):
+	"""照 LaTeX 轉成數學式；使用者設成 UnicodeMath 時暫時切成 LaTeX，轉完切回去。"""
+	bars = app.CommandBars
+	switched = False
+	try:
+		r = om.Range
+		app.Selection.SetRange(r.Start + 1, r.Start + 1)
+		if not bars.GetPressedMso(_LATEX_BTN):
+			bars.ExecuteMso(_LATEX_BTN)
+			switched = True
+	except Exception:
+		pass
+	try:
+		om.BuildUp()
+	finally:
+		if switched:
+			try:
+				r = om.Range
+				app.Selection.SetRange(r.Start + 1, r.Start + 1)
+				bars.ExecuteMso(_UNICODE_BTN)
+			except Exception:
+				pass
+
+
+def mathAtCaret(app):
+	sel = app.Selection
+	if sel.OMaths.Count:
+		return sel.OMaths.Item(1)
+	return None
+
+
+def _fixMathMl(mml):
+	mml = re.sub(r"^<\?xml[^>]*\?>", "", mml).strip()
+	# OMML2MML.XSL 把沒有分數線（二項式係數）寫成 0pt，MathCAT 只認 0
+	mml = mml.replace('linethickness="0pt"', 'linethickness="0"')
+	return mml
+
+
+def ommlToMathMl(app, om):
+	xml = om.Range.WordOpenXML
+	m = re.search(r"<m:oMathPara\b.*?</m:oMathPara>|<m:oMath\b.*?</m:oMath>", xml, re.S)
+	if not m:
+		raise ValueError("找不到數學式內容")
+	frag = re.sub(r"^<m:(oMathPara|oMath)\b", lambda mm: "<m:%s %s" % (mm.group(1), OMML_NS), m.group(0), count=1)
+	src = comtypes.client.CreateObject("MSXML2.DOMDocument.6.0", dynamic=True)
+	setattr(src, "async", False)
+	if not src.loadXML(frag):
+		raise ValueError("數學式內容讀不懂")
+	xsl = comtypes.client.CreateObject("MSXML2.DOMDocument.6.0", dynamic=True)
+	setattr(xsl, "async", False)
+	xsl.setProperty("AllowXsltScript", True)
+	path = os.path.join(app.Path, "OMML2MML.XSL")
+	if not xsl.load(path):
+		raise ValueError("找不到 " + path)
+	return _fixMathMl(src.transformNode(xsl))
+
+
+# ── 學生打的 Nemeth 存在文件變數裡，修改時拿回原本打的 ──
+# 變數名稱用數學式 MathML 的雜湊：數學式被別人在 Word 裡改過，雜湊就對不上，改用 MathCAT 轉
+VAR_PREFIX = "nemethWord_"
+
+
+def mathKey(mml):
+	return VAR_PREFIX + hashlib.sha1(mml.encode("utf-8")).hexdigest()[:20]
+
+
+def getStoredNemeth(doc, key):
+	try:
+		return doc.Variables.Item(key).Value
+	except Exception:
+		return None
+
+
+def storeNemeth(doc, key, brl):
+	try:
+		doc.Variables.Item(key).Value = brl
+	except Exception:
+		doc.Variables.Add(key, brl)
+
+
+def dropNemeth(doc, key):
+	try:
+		doc.Variables.Item(key).Delete()
+	except Exception:
+		pass
+
+
+def mathcatNemeth(mml):
+	"""用 NVDA 內建的 MathCAT 把 MathML 轉成 Nemeth（不動使用者的點字設定）。"""
+	import libmathcat_py as mc
+	old = mc.GetPreference("BrailleCode")
+	try:
+		mc.SetPreference("BrailleCode", "Nemeth")
+		mc.SetMathML(mml)
+		return mc.GetBraille("")
+	finally:
+		mc.SetPreference("BrailleCode", old)
