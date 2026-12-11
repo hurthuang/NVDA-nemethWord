@@ -1,4 +1,8 @@
 # Word 數學式：插入 LaTeX 轉成 OMML、取出 OMML 轉成 MathML
+#
+# Copyright (C) 2026 hurt
+# This file is covered by the GNU General Public License version 2.
+# See the file COPYING.txt for more details.
 import hashlib
 import os
 import re

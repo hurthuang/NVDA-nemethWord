@@ -4,6 +4,10 @@
 #   游標在數學式上（含緊接在右邊）時改成修改：填入原本打的 Nemeth（存在文件變數），
 #   沒有就用 MathCAT 轉；Enter 整個換掉（一個復原步驟）。
 # NVDA+Alt+Shift+W：念出游標所在的數學式；按兩下進入 MathCAT 瀏覽。
+#
+# Copyright (C) 2026 hurt
+# This file is covered by the GNU General Public License version 2.
+# See the file COPYING.txt for more details.
 import ctypes
 import os
 import sys
