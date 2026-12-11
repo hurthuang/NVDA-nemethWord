@@ -8,6 +8,7 @@ import os
 import re
 
 import comtypes.client
+from logHandler import log
 
 OMML_NS = (
 	'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" '
@@ -58,6 +59,16 @@ def insertLatex(app, latex, replace=None):
 # 按鈕要游標在數學區裡才能用
 _LATEX_BTN = "EquationLaTexFormat"
 _UNICODE_BTN = "EquationUnicodeFormat"
+
+
+def hasLatexInput(app):
+	"""這個 Word 的方程式能不能用 LaTeX 輸入（Microsoft 365、Word 2021 以後才有）。
+	舊版 Word 沒有這個按鈕，GetLabelMso 會出錯；這個查法不用游標在數學區裡。"""
+	try:
+		return bool(app.CommandBars.GetLabelMso(_LATEX_BTN))
+	except Exception:
+		log.info("nemethWord: no %s (Word %s)" % (_LATEX_BTN, getattr(app, "Version", "?")), exc_info=True)
+		return False
 
 
 def _buildUpAsLatex(app, om):

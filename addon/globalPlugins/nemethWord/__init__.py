@@ -26,7 +26,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import wordMath
+from . import updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -160,6 +160,23 @@ class NemethDialog(wx.Dialog):
 		# 輸入框開著時暫停豪點（開之前暫停，關掉時恢復）
 		self._sixd = SixdPause()
 		self.Bind(wx.EVT_WINDOW_DESTROY, lambda e: (self._sixd.resume(), e.Skip()))
+		# 不用 ShowModal：輸入框有時會在 NVDA 處理 Word 游標事件的中途打開，
+		# 模態迴圈會讓 NVDA 主迴圈停到輸入框關掉（2026-12-11 log：Core frozen 40 秒）。
+		# 改成一般視窗，關掉時呼叫 onDone(wx.ID_OK／wx.ID_CANCEL)
+		self.onDone = None
+		self.returnHwnd = None  # 關掉後焦點交回的視窗（Word）
+		self._finished = False
+		self.Bind(wx.EVT_CLOSE, lambda e: self.finish(wx.ID_CANCEL))
+
+	def finish(self, code):
+		if self._finished:
+			return
+		self._finished = True
+		self.Hide()
+		if self.returnHwnd:
+			ctypes.windll.user32.SetForegroundWindow(self.returnHwnd)
+		if self.onDone:
+			wx.CallAfter(self.onDone, code)
 
 	def onShow(self, evt):
 		evt.Skip()
@@ -232,7 +249,7 @@ class NemethDialog(wx.Dialog):
 
 	def onCharHook(self, evt):
 		if evt.GetKeyCode() == wx.WXK_ESCAPE and not evt.HasAnyModifiers():
-			self.EndModal(wx.ID_CANCEL)
+			self.finish(wx.ID_CANCEL)
 			return
 		evt.Skip()
 
@@ -253,7 +270,7 @@ class NemethDialog(wx.Dialog):
 				ui.message(msg)
 				return
 		self.result = brl
-		self.EndModal(wx.ID_OK)
+		self.finish(wx.ID_OK)
 
 
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
@@ -264,6 +281,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		log.info("nemethWord: loaded, math gesture %s" % _MATH_GESTURE)
 		self._dlg = None
 		self._translator = None
+		# 開機後在背景查一次新版本，有新版才問；延遲幾秒，不搶 NVDA 啟動
+		wx.CallLater(5000, updater.check, True)
 
 	def terminate(self):
 		if self._dlg:
@@ -323,6 +342,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: Word")
 			ui.message("找不到 Word")
 			return
+		if not wordMath.hasLatexInput(app):
+			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
+			return
 		if self._dlg:
 			log.info("nemethWord: dialog already open")
 			self._dlg._bringToFront(0)
@@ -351,6 +373,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
 
 		def done(res):
+			gui.mainFrame.postPopup()
 			dlg, self._dlg = self._dlg, None
 			brl = dlg.result if res == wx.ID_OK else None
 			dlg._sixd.resume()
@@ -363,8 +386,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				return
 			self._afterWordFocus(lambda: self._convertAndInsert(app, brl, edit))
 
+		self._dlg.onDone = done
+		self._dlg.returnHwnd = ctypes.windll.user32.GetAncestor(focus.windowHandle, 2)  # GA_ROOT
 		self._dlg._sixd.pause()
-		gui.runScriptModalDialog(self._dlg, done)
+		gui.mainFrame.prePopup()
+		self._dlg.Show()
 
 	def _afterWordFocus(self, func, tries=0):
 		# 等焦點回到 Word 再做，不然 Word 的焦點報讀會蓋掉我們念的

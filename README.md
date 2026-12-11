@@ -7,11 +7,13 @@
 ## 需求
 
 - NVDA：目前只在 NVDA 2026.3 測過。念出與點字用 NVDA 內建的 MathCAT。
-- Word：Microsoft 365 的 Word（桌面版）。
+- Word：Microsoft 365 的 Word，或 Word 2021 以後的版本（桌面版；方程式要能用 LaTeX 輸入）。Word 2019 以前不能用，按 NVDA+Alt+W 會提醒。目前只在 Microsoft 365 測過。
 
 ## 安裝
 
 到 [Releases](https://github.com/hurthuang/NVDA-nemethWord/releases) 下載最新的 `nemethWord-<版本>.nvda-addon`，在檔案上按 Enter，照 NVDA 的提示安裝並重新啟動 NVDA。
+
+NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要不要下載安裝。從 NVDA 附加元件商店安裝的話，更新交給商店。
 
 ## 快速鍵
 
