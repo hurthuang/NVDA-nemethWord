@@ -9,6 +9,10 @@
 - NVDA：目前只在 NVDA 2026.3 測過。念出與點字用 NVDA 內建的 MathCAT。
 - Word：Microsoft 365 的 Word（桌面版）。
 
+## 安裝
+
+到 [Releases](https://github.com/hurthuang/NVDA-nemethWord/releases) 下載最新的 `nemethWord-<版本>.nvda-addon`，在檔案上按 Enter，照 NVDA 的提示安裝並重新啟動 NVDA。
+
 ## 快速鍵
 
 | 按鍵 | 功能 |
