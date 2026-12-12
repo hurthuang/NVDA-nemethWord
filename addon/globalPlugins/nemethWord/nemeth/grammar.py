@@ -24,7 +24,7 @@ grammar = r"""
 		| "⠐" exp? "⠣⠫⠁⠻" -> exp_arc
 		| "⠐" exp? "⠣⠫⠒⠒⠈⠕⠻" -> exp_vector
 		| "⠷⠠⠉⠰" exp? "⠐⠘" exp? "⠐⠾" -> exp_binom
-		| "⠐⠇⠊⠍⠩" exp? "⠀⠫⠕⠀" exp? "⠻" -> exp_limit
+		| "⠐⠇⠊⠍⠩" exp? ("⠀⠫⠕⠀" | "⠀⠫⠒⠒⠕⠀") exp? "⠻" -> exp_limit
 		| BPUO "{SUB_O}" exp? "{SUB_C}" "{SUP_O}" exp? "{SUP_C}" -> exp_subsup_symbol
 		| s "{SUB_O}" exp? "{SUB_C}" "{SUP_O}" exp? "{SUP_C}" -> exp_subsup
 		| s "{SUP_O}" exp? "{SUP_C}" "{SUB_O}" exp? "{SUB_C}" -> exp_supsub
@@ -33,12 +33,15 @@ grammar = r"""
 		| "⠐" s "⠩" exp? "⠣" exp? "⠻" -> exp_underover_symbol
 		| "⠐" exp? "⠩" exp? "⠻" -> exp_under
 		| "⠐" exp? "⠣" exp? "⠻" -> exp_over
+		| over "{SUP_O}" exp? "{SUP_C}" -> exp_sup
+		| over "{SUB_O}" exp? "{SUB_C}" -> exp_sub
 		| "⠐" exp? "⠩" exp? "⠣" s "⠻" -> exp_underover
-		| ("⠠")*"⠹" exp? ("⠠")*"⠌" exp? ("⠠")*"⠼" -> exp_frac
+		| ("⠠")*"⠹" exp? ("⠠")*"⠸"? "⠌" exp? ("⠠")*"⠼" -> exp_frac
 		| NUMBER "⠸"("⠠")*"⠹" exp? ("⠠")*"⠌" exp? "⠸"("⠠")*"⠼" -> exp_mixed_number
-		| ("⠨")*"⠜" exp? ("⠨")*"⠻" -> exp_sqrt
 		| "⠣" exp? "⠜" exp? "⠻" -> exp_root
+	over: "⠐" exp? "⠣" exp? "⠻" -> exp_over
 	s: "⠷" exp "⠩" exp "⠾" -> exp_binom_nemeth
+		| ("⠨")*"⠜" exp? ("⠨")*"⠻" -> exp_sqrt
 		| "⠷" exp? "⠾" -> exp_parenthesis
 		| "⠈⠷" exp? "⠈⠾" -> exp_square_bracket
 		| "⠨⠷" exp? "⠨⠾" -> exp_curly_brace

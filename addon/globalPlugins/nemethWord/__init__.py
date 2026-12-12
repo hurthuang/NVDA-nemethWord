@@ -26,7 +26,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import updater, wordMath
+from . import multiline, updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -185,20 +185,23 @@ class NemethDialog(wx.Dialog):
 		self._down = set()
 		self._chord = 0
 		sizer = wx.BoxSizer(wx.VERTICAL)
-		label = wx.StaticText(self, label="Nemeth 點字（Enter %s，Esc 取消）" % action)
+		label = wx.StaticText(self, label="Nemeth 點字（Enter %s，Ctrl+Enter 換行，Esc 取消）" % action)
 		sizer.Add(label, 0, wx.ALL, 8)
-		self.edit = wx.TextCtrl(self, style=wx.TE_PROCESS_ENTER)
+		# 預設一行；聯立方程式、矩陣每一列打一行，Ctrl+Enter 換行時輸入框跟著變高
+		self.edit = wx.TextCtrl(self, style=wx.TE_MULTILINE)
 		# 字放大（低視力學生也看得到）；點字用 Segoe UI Symbol，它有完整的點字字元
 		label.SetFont(wx.Font(16, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
 		self.edit.SetFont(wx.Font(32, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL,
 			faceName="Segoe UI Symbol"))
-		self.edit.SetMinSize((self.FromDIP(900), -1))
+		self._lineH = self.edit.GetCharHeight()
+		self._shownLines = 0
 		sizer.Add(self.edit, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+		self._fitLines(1)
 		self.SetSizerAndFit(sizer)
+		self.edit.Bind(wx.EVT_TEXT, lambda e: (e.Skip(), wx.CallAfter(self._fitLines)))
 		self.edit.Bind(wx.EVT_KEY_DOWN, self.onKeyDown)
 		self.edit.Bind(wx.EVT_KEY_UP, self.onKeyUp)
 		self.edit.Bind(wx.EVT_CHAR, self.onChar)
-		self.edit.Bind(wx.EVT_TEXT_ENTER, self.onEnter)
 		self.edit.Bind(wx.EVT_KILL_FOCUS, self.onKillFocus)
 		# 沒有取消按鈕時 wx 不會把 Esc 當取消，自己接
 		self.Bind(wx.EVT_CHAR_HOOK, self.onCharHook)
@@ -267,6 +270,9 @@ class NemethDialog(wx.Dialog):
 	# ── 一般鍵盤六點鍵：同時按下的鍵全部放開時算一方 ──
 	def onKeyDown(self, evt):
 		code = evt.GetKeyCode()
+		if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+			self.onEnterKey(evt)
+			return
 		if code in SIX_KEYS and not evt.HasAnyModifiers():
 			if code not in self._down:
 				self._down.add(code)
@@ -305,25 +311,80 @@ class NemethDialog(wx.Dialog):
 		# 其他字元不收：輸入框裡只有點字
 
 	def onCharHook(self, evt):
-		if evt.GetKeyCode() == wx.WXK_ESCAPE and not evt.HasAnyModifiers():
+		code = evt.GetKeyCode()
+		if code == wx.WXK_ESCAPE and not evt.HasAnyModifiers():
 			self.finish(wx.ID_CANCEL)
+			return
+		# Enter 在對話框這一層先接：Ctrl+Enter 不一定送得到輸入框（2026-12-12 使用者回報不能換行）
+		if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+			self.onEnterKey(evt)
 			return
 		evt.Skip()
 
-	def onEnter(self, evt):
-		raw = self.edit.GetValue().replace(" ", BLANK)
-		brl = raw.strip(BLANK)
-		if not brl:
+	def _fitLines(self, n=None):
+		# 輸入框高度跟著行數（含太長折行的），最多 8 行
+		if not self:
+			return
+		if n is None:
+			n = max(self.edit.GetNumberOfLines(), self.edit.GetValue().count("\n") + 1)
+		n = max(1, min(n, 8))
+		if n == self._shownLines:
+			return
+		self._shownLines = n
+		self.edit.SetMinSize((self.FromDIP(900), self._lineH * n + self.FromDIP(10)))
+		if self.GetSizer():
+			self.GetSizer().Layout()
+			self.Fit()
+
+	def onEnterKey(self, evt):
+		# Enter 送出；Ctrl+Enter 換行（聯立方程式、矩陣的下一列）
+		if evt.ControlDown():
+			pos = self.edit.GetInsertionPoint()
+			before = self.edit.GetValue()
+			self.edit.WriteText("\n")
+			value = self.edit.GetValue()
+			if value.count("\n") == before.count("\n"):
+				# WriteText 沒插進去（2026-12-12 實測）：整個重設
+				ok, x, y = self.edit.PositionToXY(pos)
+				lines = before.split("\n")
+				if ok and y < len(lines):
+					lines[y:y + 1] = [lines[y][:x], lines[y][x:]]
+					self.edit.SetValue("\n".join(lines))
+					self.edit.SetInsertionPoint(self.edit.XYToPosition(0, y + 1))
+				else:
+					self.edit.SetValue(before + "\n")
+					self.edit.SetInsertionPointEnd()
+				value = self.edit.GetValue()
+			style = ctypes.windll.user32.GetWindowLongW(self.edit.GetHandle(), -16)
+			log.info("nemethWord: new line, multiline %s style %#x, %d lines %r" % (
+				self.edit.IsMultiLine(), style & 0xFFFFFFFF, self.edit.GetNumberOfLines(), value))
+			self._fitLines()
+			ok, x, y = self.edit.PositionToXY(self.edit.GetInsertionPoint())
+			ui.message("第 %d 行" % ((y + 1) if ok else value.count("\n") + 1))
+			return
+		self.onEnter()
+
+	def onEnter(self):
+		lines = self.edit.GetValue().replace("\r", "").replace(" ", BLANK).split("\n")
+		# 前後的空行、每行前後的空方不算
+		brl = "\n".join(l.strip(BLANK) for l in lines).strip("\n")
+		if not brl.strip(BLANK + "\n"):
 			ui.message("還沒有輸入")
 			return
 		if self._check:
 			err = self._check(brl)
 			if err:
-				msg, col = err
-				# 打錯不關輸入框：點字留著，游標移到讀不懂的那一方
-				lead = len(raw) - len(raw.lstrip(BLANK))
-				pos = lead + col - 1 if col else len(raw)
-				self.edit.SetInsertionPoint(max(0, min(pos, len(raw))))
+				msg, col, row = err
+				# 打錯不關輸入框：點字留著，游標移到讀不懂的那一方（多行的移到那一列開頭）
+				nonEmpty = [i for i, l in enumerate(lines) if l.strip(BLANK)]
+				if row and row <= len(nonEmpty):
+					y = nonEmpty[row - 1]
+					raw = lines[y]
+					lead = len(raw) - len(raw.lstrip(BLANK))
+					x = lead + col - 1 if col else lead
+					self.edit.SetInsertionPoint(self.edit.XYToPosition(max(0, min(x, len(raw))), y))
+				else:
+					self.edit.SetInsertionPointEnd()
 				ui.message(msg)
 				return
 		self.result = brl
@@ -355,6 +416,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		super().terminate()
 
 	def _toLatex(self, brl):
+		# 聯立方程式、矩陣（好幾列）：每一列、每個元素各自用單行的轉換，再組成 cases／bmatrix
+		if multiline.isSystem(brl):
+			return multiline.toLatex(brl, self._lineToLatex)
+		return self._lineToLatex(brl.strip(BLANK + "\n"))
+
+	def _lineToLatex(self, brl):
 		if self._translator is None:
 			from .nemeth.translator import Nemeth2LaTeXTranslator
 			self._translator = Nemeth2LaTeXTranslator()
@@ -452,7 +519,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.info("nemethWord: dialog closed res=%s brl=%r" % (res, brl))
 			if not brl:
 				return
-			if edit and brl == edit["brl"].replace(" ", BLANK).strip(BLANK):
+			if edit and brl == "\n".join(l.strip(BLANK) for l in edit["brl"].replace(" ", BLANK).split("\n")).strip("\n"):
 				self._afterWordFocus(lambda: ui.message("沒有改"))
 				return
 			self._afterWordFocus(lambda: self._insertIfSameDoc(app, docName, brl, edit),
@@ -494,8 +561,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		key = wordMath.mathKey(mml)
 		brl = wordMath.getStoredNemeth(app.ActiveDocument, key)
 		source = "stored"
-		if not brl:
+		if brl:
+			brl = brl.replace("\r\n", "\n").replace("\r", "\n")  # 多行的（Word 可能把換行存成 \r）
+		else:
 			brl = wordMath.mathcatNemeth(mml).replace(" ", BLANK).strip(BLANK)
+			# 聯立方程式、矩陣 MathCAT 寫在一行（列之間是 ⣍）：改成一列一行、放大的括號
+			brl = multiline.fromMathcat(brl)
 			source = "mathcat"
 		# 改之前先確認轉得回去：讀不懂的地方要提醒，不然學生只改一個字也插不回去
 		try:
@@ -507,20 +578,28 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		return {"om": om, "key": key, "brl": brl, "source": source, "ok": ok}
 
 	def _checkNemeth(self, brl):
+		"""None（讀得懂）或 (說明, 第幾方或 None, 第幾列或 None)"""
 		try:
 			self._toLatex(brl)
 			return None
+		except multiline.SystemError_ as e:
+			log.info("nemethWord: system parse failed %r: %s" % (brl, e))
+			return (str(e) + ("，游標在那一列開頭" if e.row else ""), None, e.row)
 		except Exception as e:
 			log.info("nemethWord: parse failed %r: %s" % (brl, e))
 			col = getattr(e, "column", None)
 			if isinstance(col, int) and 0 < col <= len(brl):
-				return ("看不懂第 %d 方，游標在那一方前面" % col, col)
-			return ("看不懂這個式子，可能少了結束記號，游標在最後面", None)
+				return ("看不懂第 %d 方，游標在那一方前面" % col, col, 1)
+			return ("看不懂這個式子，可能少了結束記號，游標在最後面", None, None)
 
 	def _convertAndInsert(self, app, brl, edit=None):
 		verb = "修改" if edit else "插入"
 		try:
 			latex = self._toLatex(brl)
+		except multiline.SystemError_ as e:
+			log.info("nemethWord: system parse failed %r: %s" % (brl, e))
+			ui.message("%s，沒有%s" % (e, verb))
+			return
 		except Exception as e:
 			log.info("nemethWord: parse failed %r: %s" % (brl, e))
 			col = getattr(e, "column", None)
