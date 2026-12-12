@@ -24,7 +24,50 @@ def getWordApp(focus):
 			return app
 	except Exception:
 		pass
+	log.info("nemethWord: focus has no Word object (%s, %s)" % (
+		type(focus).__name__, getattr(focus, "windowClassName", "?")))
+	# 輸入法正在組字時焦點不在文件區上（2026-12-12 log），Word 也常沒登記在 ROT：
+	# 從焦點所在的 Word 視窗找文件區（_WwG），用它的原生物件模型拿 Application
+	try:
+		app = _appFromDocWindow(getattr(focus, "windowHandle", 0))
+		if app:
+			return app
+	except Exception:
+		log.info("nemethWord: Word from document window failed", exc_info=True)
 	return comtypes.client.GetActiveObject("Word.Application", dynamic=True)
+
+
+def _findDocWindow(hwnd):
+	import ctypes
+	from ctypes import wintypes
+	user32 = ctypes.windll.user32
+	root = user32.GetAncestor(hwnd, 2) if hwnd else 0  # GA_ROOT
+	if not root:
+		root = user32.GetForegroundWindow()
+	found = []
+	buf = ctypes.create_unicode_buffer(64)
+
+	@ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+	def cb(h, _):
+		user32.GetClassNameW(h, buf, 64)
+		if buf.value == "_WwG":
+			found.append(h)
+			return False
+		return True
+
+	user32.EnumChildWindows(root, cb, 0)
+	return found[0] if found else None
+
+
+def _appFromDocWindow(hwnd):
+	import comtypes.automation
+	import comtypes.client.dynamic
+	import oleacc
+	doc = _findDocWindow(hwnd)
+	if not doc:
+		return None
+	disp = oleacc.AccessibleObjectFromWindow(doc, -16, interface=comtypes.automation.IDispatch)  # OBJID_NATIVEOM
+	return comtypes.client.dynamic.Dispatch(disp).Application
 
 
 def insertLatex(app, latex, replace=None):
@@ -63,9 +106,11 @@ _UNICODE_BTN = "EquationUnicodeFormat"
 
 def hasLatexInput(app):
 	"""這個 Word 的方程式能不能用 LaTeX 輸入（Microsoft 365、Word 2021 以後才有）。
-	舊版 Word 沒有這個按鈕，GetLabelMso 會出錯；這個查法不用游標在數學區裡。"""
+	舊版 Word 沒有這個按鈕，GetLabelMso 會出錯；這個查法不用游標在數學區裡。
+	只有出錯才算沒有：回傳空字串不擋（寧可讓新版 Word 能用）。"""
 	try:
-		return bool(app.CommandBars.GetLabelMso(_LATEX_BTN))
+		app.CommandBars.GetLabelMso(_LATEX_BTN)
+		return True
 	except Exception:
 		log.info("nemethWord: no %s (Word %s)" % (_LATEX_BTN, getattr(app, "Version", "?")), exc_info=True)
 		return False

@@ -57,8 +57,55 @@ def isBraille(ch):
 
 # ── 輸入框開著時暫停豪點輸入法 ──
 # 豪點在最底層攔下 F D S J K L、自己打出注音或英文，輸入框收不到六點鍵。
-# （點字輸入法助手、PC Keyboard Braille Input 是轉成點字鍵交給 NVDA，不受影響。）
+# 點字輸入法助手（BrlIMEHelper）也一樣：它的鍵盤 hook 把六點鍵變成點字鍵，交給它自己組字，
+# 輸入框收不到（2026-12-12 使用者回報）。它自己的設定視窗開著時用 config_r["kbbrl_deactivated"]
+# 讓 hook 放行，我們照用。
 _OWNER = "nemethWord"
+
+
+def _brlImeHelperPlugin():
+	for p in list(globalPluginHandler.runningPlugins):
+		if type(p).__module__.split(".")[-1] == "BrlIMEHelper":
+			return p
+	return None
+
+
+class BrlImeHelperPause:
+	def __init__(self):
+		self._plugin = None
+		self._old = None
+
+	def pause(self):
+		if self._plugin:
+			return
+		p = _brlImeHelperPlugin()
+		if not p:
+			return
+		try:
+			cfg = p.config_r
+			self._old = cfg["kbbrl_deactivated"]
+			cfg["kbbrl_deactivated"] = True
+			self._plugin = p
+			# 組到一半的注音清掉（豪點暫停時也是），不然回到 Word 會接著組
+			try:
+				p.clear()
+			except Exception:
+				log.exception("nemethWord: clear BrlIMEHelper")
+			log.info("nemethWord: pause BrlIMEHelper (old %r)" % (self._old,))
+		except Exception:
+			log.exception("nemethWord: pause BrlIMEHelper")
+			wx.CallLater(1500, ui.message, "點字輸入法助手如果開著，請先關掉再輸入")
+
+	def resume(self):
+		p, self._plugin = self._plugin, None
+		if not p:
+			return
+		try:
+			p.config_r["kbbrl_deactivated"] = self._old
+		except Exception:
+			log.exception("nemethWord: resume BrlIMEHelper")
+		self._old = None
+		log.info("nemethWord: resume BrlIMEHelper")
 
 
 def _sixdPlugin():
@@ -72,8 +119,10 @@ class SixdPause:
 	def __init__(self):
 		self._plugin = None
 		self._oldMode = None
+		self._brlIme = BrlImeHelperPause()  # 一起暫停、一起恢復
 
 	def pause(self):
+		self._brlIme.pause()
 		if self._plugin:
 			return
 		p = _sixdPlugin()
@@ -101,6 +150,7 @@ class SixdPause:
 			log.info("nemethWord: pause 6d-IME (old mode %r)" % (self._oldMode,))
 
 	def resume(self):
+		self._brlIme.resume()
 		p, self._plugin = self._plugin, None
 		if not p:
 			return
@@ -149,6 +199,7 @@ class NemethDialog(wx.Dialog):
 		self.edit.Bind(wx.EVT_KEY_UP, self.onKeyUp)
 		self.edit.Bind(wx.EVT_CHAR, self.onChar)
 		self.edit.Bind(wx.EVT_TEXT_ENTER, self.onEnter)
+		self.edit.Bind(wx.EVT_KILL_FOCUS, self.onKillFocus)
 		# 沒有取消按鈕時 wx 不會把 Esc 當取消，自己接
 		self.Bind(wx.EVT_CHAR_HOOK, self.onCharHook)
 		if initial:
@@ -234,6 +285,12 @@ class NemethDialog(wx.Dialog):
 			return
 		evt.Skip()
 
+	def onKillFocus(self, evt):
+		# 六點鍵還按著就切走視窗，放開的事件收不到：清掉，不然回來後下一方會多出點位
+		self._down.clear()
+		self._chord = 0
+		evt.Skip()
+
 	def onChar(self, evt):
 		code = evt.GetKeyCode()
 		if code == wx.WXK_SPACE:
@@ -285,11 +342,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		wx.CallLater(5000, updater.check, True)
 
 	def terminate(self):
-		if self._dlg:
+		# 輸入框還開著（NVDA 結束或重新載入附加元件）：照關閉的流程收，
+		# prePopup 要配 postPopup；豪點的暫停在視窗銷毀時恢復
+		dlg, self._dlg = self._dlg, None
+		if dlg:
 			try:
-				self._dlg.Destroy()
+				dlg._finished = True
+				gui.mainFrame.postPopup()
+				dlg.Destroy()
 			except Exception:
-				pass
+				log.exception("nemethWord: close dialog on terminate")
 		super().terminate()
 
 	def _toLatex(self, brl):
@@ -332,6 +394,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	@script(description="在 Word 裡輸入 Nemeth 數學式", gesture="kb:NVDA+alt+w")
 	def script_inputNemeth(self, gesture):
 		log.info("nemethWord: NVDA+Alt+W %s" % (list(getattr(gesture, "normalizedIdentifiers", ())),))
+		# 輸入框已經開著（焦點可能在輸入框裡，不在 Word）：叫回前面就好
+		if self._dlg:
+			log.info("nemethWord: dialog already open")
+			self._dlg._bringToFront(0)
+			return
 		focus = self._inWord()
 		if not focus:
 			ui.message("只能在 Word 文件裡使用")
@@ -344,10 +411,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		if not wordMath.hasLatexInput(app):
 			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
-			return
-		if self._dlg:
-			log.info("nemethWord: dialog already open")
-			self._dlg._bringToFront(0)
 			return
 		# 游標在數學式上（含緊接在右邊）：修改這個數學式；要在數學式後面再插一個，先打空格
 		edit = None
@@ -372,9 +435,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		else:
 			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
 
+		try:
+			docName = app.ActiveDocument.FullName
+		except Exception:
+			docName = None
+		dlg = self._dlg
+
 		def done(res):
+			if self._dlg is not dlg:  # NVDA 結束時 terminate 已經收過
+				return
+			self._dlg = None
 			gui.mainFrame.postPopup()
-			dlg, self._dlg = self._dlg, None
 			brl = dlg.result if res == wx.ID_OK else None
 			dlg._sixd.resume()
 			dlg.Destroy()
@@ -384,20 +455,38 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			if edit and brl == edit["brl"].replace(" ", BLANK).strip(BLANK):
 				self._afterWordFocus(lambda: ui.message("沒有改"))
 				return
-			self._afterWordFocus(lambda: self._convertAndInsert(app, brl, edit))
+			self._afterWordFocus(lambda: self._insertIfSameDoc(app, docName, brl, edit),
+				onTimeout=lambda: ui.message("Word 沒有回到前面，沒有%s" % ("修改" if edit else "插入")))
 
-		self._dlg.onDone = done
+		dlg.onDone = done
 		self._dlg.returnHwnd = ctypes.windll.user32.GetAncestor(focus.windowHandle, 2)  # GA_ROOT
 		self._dlg._sixd.pause()
 		gui.mainFrame.prePopup()
 		self._dlg.Show()
 
-	def _afterWordFocus(self, func, tries=0):
-		# 等焦點回到 Word 再做，不然 Word 的焦點報讀會蓋掉我們念的
-		if self._inWord() or tries >= 30:
+	def _afterWordFocus(self, func, tries=0, onTimeout=None):
+		# 等焦點回到 Word 再做，不然 Word 的焦點報讀會蓋掉我們念的；
+		# 3 秒還沒回到 Word：有 onTimeout 就改做它（不要插到不知道哪裡去）
+		if self._inWord():
 			wx.CallLater(250, func)
+		elif tries >= 30:
+			log.info("nemethWord: Word not back in focus")
+			wx.CallLater(250, onTimeout or func)
 		else:
-			wx.CallLater(100, self._afterWordFocus, func, tries + 1)
+			wx.CallLater(100, self._afterWordFocus, func, tries + 1, onTimeout)
+
+	def _insertIfSameDoc(self, app, docName, brl, edit):
+		# 學生在輸入框開著時切到另一份文件：不要插到那份去
+		try:
+			now = app.ActiveDocument.FullName
+		except Exception:
+			log.exception("nemethWord: active document")
+			now = None
+		if docName and now != docName:
+			log.info("nemethWord: document changed %r -> %r" % (docName, now))
+			ui.message("現在不是原本那份文件，沒有%s" % ("修改" if edit else "插入"))
+			return
+		self._convertAndInsert(app, brl, edit)
 
 	def _prepareEdit(self, app, om):
 		"""取出數學式要填進輸入框的 Nemeth：學生自己打的（存在文件變數）優先，沒有就用 MathCAT 轉。"""

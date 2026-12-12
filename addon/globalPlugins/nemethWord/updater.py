@@ -121,7 +121,15 @@ def _downloadWorker(assetUrl):
 		wx.CallAfter(ui.message, "下載更新失敗：%s" % e)
 		return
 	# 交給系統開啟，走 NVDA 原本的安裝確認
-	wx.CallAfter(os.startfile, path)
+	wx.CallAfter(_openInstaller, path)
+
+
+def _openInstaller(path):
+	try:
+		os.startfile(path)
+	except Exception as e:
+		log.info("nemethWord: open update failed: %s" % e)
+		ui.message("打不開下載的安裝檔：%s" % path)
 
 
 def check(silent=False):

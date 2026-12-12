@@ -52,4 +52,7 @@ class Nemeth2LaTeXTranslator:
 		result = re.sub(r"\\slash\b\s*", "/", result)
 		# 兩撇 ⠄⠄ 解析成 \second，Word 也不認得，寫成 ''
 		result = re.sub(r"\\second\b\s*", "''", result)
+		# 逗號 ⠠ 後面接 8（⠦）會被讀成開單引號 ⠠⠦（‘）：1,800 變 1‘00、(5,8) 變 (5‘)。
+		# 數字後面不會直接開單引號，改回逗號＋8（2026-12-12 Word 往返測試找到）
+		result = re.sub(r"(\d)‘", r"\1,8", result)
 		return _mark_functions(result)
