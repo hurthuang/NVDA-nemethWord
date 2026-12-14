@@ -44,6 +44,36 @@ _SYMBOLS = (
 CASES = _STRUCT + [r"a \%s b" % s for s in _SYMBOLS]
 
 
+# 備用做法的暫代寫法、矩陣的幾種寫法：Word 建出來的結構記進 log（Word 版本不同，建法可能不同）
+_PROBES = [
+	"\\frac{\ue000\\cdot}{3}", "\\frac{\ue001i<j}{\\sum}", "{{\ue000 3}^{\\cdot}}", r"\check{AB}",
+	r"\begin{matrix} a & b \end{matrix}",
+	r"\begin{matrix} a & b \\ c & d \end{matrix}",
+	r"\begin{matrix}a&b\\c&d\end{matrix}",
+	r"\left(\begin{matrix} a & b \\ c & d \end{matrix}\right)",
+	r"\begin{array}{cc} a & b \\ c & d \end{array}",
+	r"\matrix{a&b\\c&d}",
+	r"\begin{cases} x \\ y \end{cases}",
+	r"\left\{ x \right.",
+]
+
+
+def _probe(app, doc):
+	for latex in _PROBES:
+		try:
+			doc.Content.Delete()
+			app.Selection.SetRange(0, 0)
+			om = wordMath._build(app, latex)
+			r = om.Range
+			try:
+				omml = wordMath._ommlOf(om)
+			except Exception:
+				omml = wordMath._mathXml(r.WordOpenXML)
+			log.info("nemethWord selftest probe %r -> text %r\n%s" % (latex, r.Text, wordMath._mathXml(omml)[:3000]))
+		except Exception as e:
+			log.info("nemethWord selftest probe %r -> 錯誤：%s" % (latex, e))
+
+
 def run(app):
 	"""回傳 (結果清單, 摘要)。結果每筆 (LaTeX, Word 留下的指令, 備用做法結果)"""
 	t0 = time.time()
@@ -65,8 +95,8 @@ def run(app):
 			need = [c for c, rx in wordMath._SPECIAL.items() if rx.search(latex)]
 			for c in need:
 				wordMath._support[c] = not any(t.startswith("\\" + c) for t in left)
-			if left and any(wordMath._support.get(c) is False for c in need):
-				# 附加元件有備用做法：用插入的完整流程再試一次
+			if left:
+				# 用插入的完整流程再試一次（附加元件有備用做法的會成功）
 				try:
 					doc.Content.Delete()
 					app.Selection.SetRange(0, 0)
@@ -78,6 +108,7 @@ def run(app):
 					fallback = "備用做法錯誤：%s" % e
 					log.info("nemethWord selftest fallback: %r" % latex, exc_info=True)
 			results.append((latex, left, fallback))
+		_probe(app, doc)
 	finally:
 		try:
 			doc.Close(0)

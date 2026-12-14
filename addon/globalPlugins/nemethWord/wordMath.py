@@ -74,6 +74,7 @@ def _appFromDocWindow(hwnd):
 def insertLatex(app, latex, replace=None):
 	"""在游標處插入 LaTeX，交給 Word 轉成數學式；replace 是要換掉的數學式（OMath）。
 	整個動作是一個復原步驟。回傳 (OMath 物件, 轉好後的文字)。"""
+	latex = plainLatex(latex)
 	need = {c for c, rx in _SPECIAL.items() if rx.search(latex)}
 	bad = {c for c in need if _support.get(c) is False}
 	if not bad:
@@ -130,18 +131,33 @@ def _build(app, latex):
 	return om
 
 
-# ── Office 2024 的 LaTeX 不認得的指令（2026-12-14 使用者回報，整串留成文字）：
+# ── Office 2024 的 LaTeX 不認得的指令（2026-12-14 使用者回報，整串留成文字）
+
+# 符號、\dfrac：Microsoft 365 轉出來跟直接寫字元（\frac）一模一樣（12-14 比對 OMML），
+# 一律先換掉，哪個版本都不用判斷
+_PLAIN = {
+	"dfrac": r"\frac", "square": "\u25a1", "dagger": "\u2020", "blacksquare": "\u25a0",
+	"ngtr": "\u226f", "implies": "\u27f9",
+}
+_PLAIN_RE = re.compile(r"\\(%s)(?![A-Za-z])" % "|".join(_PLAIN))
+
+
+def plainLatex(latex):
+	return _PLAIN_RE.sub(lambda m: _PLAIN[m.group(1)], latex)
+
+
 # 直線、射線（向量）\overrightarrow、\overleftrightarrow，上下加字 \overset、\underset（弧、循環小數、
-# 極限、箭頭上下的字…）。改用每個版本都有的寫法當暫代讓 Word 建好，再把 XML 換成 Microsoft 365
-# 做出來的結構，兩個版本的數學式一模一樣，MathCAT 念法也一樣：
+# 極限、箭頭上下的字…）：先試，不認得就改用每個版本都有的寫法當暫代讓 Word 建好，再把 XML 換成
+# Microsoft 365 做出來的結構，兩個版本的數學式一模一樣，MathCAT 念法也一樣：
 # - 箭頭：這個附加元件不會產生的重音（\check ̌、\breve ̆）→ 上方群組字元 →、↔
-# - 上下加字：{記號 Y}^{X}、{記號 Y}_{X} → 上方極限、下方極限（記號是私用區字元，建好後拿掉）
+# - 上下加字：分數 \frac{記號 X}{Y} → 上方／下方極限（記號是私用區字元，建好後拿掉）。
+#   beta5 用 {{記號 Y}^{X}}，Office 2024 建出來的上標不包住記號（12-14 實測），分數的分子分母每個版本都分得清楚
 _GEO = (
 	(re.compile(r"\\overrightarrow(?![A-Za-z])\s*"), r"\check", "\u030c", "\u2192", "overrightarrow"),
 	(re.compile(r"\\overleftrightarrow(?![A-Za-z])\s*"), r"\breve", "\u0306", "\u2194", "overleftrightarrow"),
 )
 _SPECIAL = {c: re.compile(r"\\%s(?![A-Za-z])" % c) for c in ("overrightarrow", "overleftrightarrow", "overset", "underset")}
-_MARK = "\ue000"
+_MARKS = {"overset": "\ue000", "underset": "\ue001"}
 _UNBUILT_RE = re.compile(r"\\[A-Za-z]+")
 
 
@@ -189,8 +205,7 @@ _SETS_RE = re.compile(r"\\(overset|underset)(?![A-Za-z])")
 
 
 def _scriptSets(latex, cmds):
-	"""\\overset{X}{Y} → {{記號 Y}^{X}}、\\underset{X}{Y} → {{記號 Y}_{X}}（只換 cmds 裡的，可以巢狀；
-	外面多包一層，後面接 ^{2} 時才不會變成兩層上標）"""
+	"""\\overset{X}{Y} → \\frac{記號 X}{Y}（\\underset 用另一個記號；只換 cmds 裡的，可以巢狀）"""
 	out = []
 	i = 0
 	while True:
@@ -205,27 +220,43 @@ def _scriptSets(latex, cmds):
 			i = m.end()
 			continue
 		out.append(latex[i:m.start()])
-		out.append("{{%s%s}%s{%s}}" % (_MARK, _scriptSets(b[0], cmds),
-			"^" if m.group(1) == "overset" else "_", _scriptSets(a[0], cmds)))
+		out.append("\\frac{%s%s}{%s}" % (_MARKS[m.group(1)], _scriptSets(a[0], cmds), _scriptSets(b[0], cmds)))
 		i = b[1]
+
+
+def _mathXml(xml):
+	"""記 log 用：WordOpenXML 裡的數學式（沒有就整個 body），拿掉字型等屬性"""
+	m = _OMML_RE.search(xml)
+	s = m.group(0) if m else _bodyOf(xml)
+	return re.sub(r"<w:rPr>.*?</w:rPr>|<m:ctrlPr>.*?</m:ctrlPr>", "", s, flags=re.S)
 
 
 def _insertGeo(app, latex, replace, bad):
 	"""Office 2024：用暫代寫法建好、取出 XML 換成正確的結構，撤掉；
 	在暫存文件裡用 InsertXML 做出數學式，再複製進文件。
 	InsertXML 會結束正在記錄的復原步驟（不管用在哪份文件），所以都在復原步驟外面做，
-	文件的復原清單只留最後放進去的那一步，Ctrl+Z 一次就拿掉（換掉的數學式也回來）"""
+	文件的復原清單只留最後放進去的那一步，Ctrl+Z 一次就拿掉（換掉的數學式也回來）。
+	換不成功：撤掉暫代的，照原本的 LaTeX 建（Word 留下指令，會提醒），不在文件裡留半成品"""
+	orig = latex
 	for rx, ph, _, _, c in _GEO:
 		if c in bad:
 			latex = rx.sub(lambda m: ph, latex)
 	latex = _scriptSets(latex, bad)
-	om, built, start = _record(app, replace, lambda start: _build(app, latex))
-	fixed = scriptXml(geoXml(om.Range.WordOpenXML))
 	doc = app.ActiveDocument
+	om, built, start = _record(app, replace, lambda start: _build(app, latex))
+	xml = om.Range.WordOpenXML
+	try:
+		fixed = scriptXml(geoXml(xml))
+	except Exception:
+		log.info("nemethWord: placeholder %r -> %s" % (latex, _mathXml(xml)[:4000]), exc_info=True)
+		fixed = None
 	doc.Undo(1)
 	if replace is not None:
 		replace = _mathAt(doc, start)
 	app.Selection.SetRange(start, start)
+	if fixed is None:
+		om, built, start = _record(app, replace, lambda start: _build(app, orig))
+		return om, built
 	tmp = doc.Application.Documents.Add("", False, 0, False)  # Template, NewTemplate, DocumentType, Visible
 	try:
 		tmp.Content.InsertXML(fixed)
@@ -245,7 +276,6 @@ def _insertGeo(app, latex, replace, bad):
 		except Exception:
 			log.exception("nemethWord: close temp document")
 	return om, built
-
 
 def _mathAt(doc, start):
 	"""從 start 開始的數學式（Range(start, start+1).OMaths 換過內容後只拿到一小段）"""
@@ -290,49 +320,63 @@ def geoXml(xml):
 		xml = xml[:s] + out + xml[e:]
 
 
-# 暫代的上標／下標 → 上方／下方極限
-_SCRIPTS = {"m:sSup": ("m:sup", "m:limUpp"), "m:sSub": ("m:sub", "m:limLow")}
+# 暫代的分數 → 上方／下方極限
+_LIMS = {"": "m:limUpp", "": "m:limLow"}
+
+
+def _dropMark(part, mark):
+	"""拿掉 part 裡的第一個記號；記號自己一個 run（後面接的是結構，例：∑）就整個 run 拿掉"""
+	k = part.index(mark)
+	rs = part.rfind("<m:r>", 0, k)
+	rend = part.find("</m:r>", k)
+	if rs < 0 or rend < 0:
+		return part.replace(mark, "", 1)
+	rend += len("</m:r>")
+	run = part[rs:rend].replace(mark, "", 1)
+	if re.search(r"<m:t(?:\s[^>]*)?></m:t>|<m:t(?:\s[^>]*)?/>", run):
+		run = ""
+	return part[:rs] + run + part[rend:]
+
+
+def _inner(xml, s, tag):
+	"""xml[s] 是 <tag>：回傳 (裡面的內容, 結束位置)"""
+	e = _closing(xml, s, tag)
+	return xml[s + len("<%s>" % tag):e - len("</%s>" % tag)], e
 
 
 def scriptXml(xml):
-	"""把底數開頭有記號的上標、下標（{記號 Y}^{X}）換成上方、下方極限，拿掉記號"""
+	"""把分子開頭有記號的分數（\\frac{記號 X}{Y}）換成上方／下方極限（Y 是本體，X 在上／下），拿掉記號"""
 	while True:
-		i = xml.find(_MARK)
-		if i < 0:
+		found = [(xml.find(k), k) for k in _LIMS if xml.find(k) >= 0]
+		if not found:
 			return xml
-		# 記號在 <m:e> 的第一個字，前面最近的 <m:sSup>／<m:sSub> 開頭就是包住它的那個
-		s, tag = max((xml.rfind("<%s>" % t, 0, i), t) for t in _SCRIPTS)
+		i, mark = min(found)
+		new = _LIMS[mark]
+		# 記號在分子的第一個字，前面最近的 <m:f> 開頭就是包住它的那個分數
+		s = xml.rfind("<m:f>", 0, i)
 		if s < 0:
-			raise ValueError("mark outside script")
-		sub, new = _SCRIPTS[tag]
-		end = _closing(xml, s, tag)
-		p = s + len("<%s>" % tag)
-		pr = ""
-		if xml.startswith("<%sPr>" % tag, p):
-			q = xml.index("</%sPr>" % tag, p) + len("</%sPr>" % tag)
-			pr = "<%sPr>%s</%sPr>" % (new, xml[p + len("<%sPr>" % tag):q - len("</%sPr>" % tag)], new)
+			raise ValueError("mark outside fraction")
+		end = _closing(xml, s, "m:f")
+		p = s + len("<m:f>")
+		ctrl = ""
+		if xml.startswith("<m:fPr>", p):
+			fpr, q = _inner(xml, p, "m:fPr")
+			c = re.search(r"<m:ctrlPr>.*?</m:ctrlPr>", fpr, re.S)
+			ctrl = c.group(0) if c else ""
 			p = q
-		if not xml.startswith("<m:e>", p) or i > _closing(xml, p, "m:e"):
-			raise ValueError("mark not in script base")
-		ee = _closing(xml, p, "m:e")
-		lim = xml[ee:end - len("</%s>" % tag)]
-		if not (lim.startswith("<%s>" % sub) and lim.endswith("</%s>" % sub)):
-			raise ValueError("unexpected script " + lim[:40])
-		lim = "<m:lim>" + lim[len("<%s>" % sub):-len("</%s>" % sub)] + "</m:lim>"
-		# 拿掉記號；記號自己一個 run（後面接的是結構，例：∑）就整個 run 拿掉
-		base = xml[p:ee]
-		k = base.index(_MARK)
-		rs = base.rfind("<m:r>", 0, k)
-		rend = base.find("</m:r>", k)
-		if rs >= 0 and rend >= 0:
-			rend += len("</m:r>")
-			run = base[rs:rend].replace(_MARK, "", 1)
-			if re.search(r"<m:t(?:\s[^>]*)?></m:t>|<m:t(?:\s[^>]*)?/>", run):
-				run = ""
-			base = base[:rs] + run + base[rend:]
-		else:
-			base = base.replace(_MARK, "", 1)
-		xml = xml[:s] + "<%s>%s%s%s</%s>" % (new, pr, base, lim, new) + xml[end:]
+		if not xml.startswith("<m:num>", p):
+			raise ValueError("no numerator")
+		num, q = _inner(xml, p, "m:num")
+		if not (p < i < q):
+			raise ValueError("mark not in numerator")
+		if not xml.startswith("<m:den>", q):
+			raise ValueError("no denominator")
+		den, q = _inner(xml, q, "m:den")
+		if q != end - len("</m:f>"):
+			raise ValueError("unexpected fraction")
+		num = _dropMark(num, mark)
+		xml = xml[:s] + "<%s><%sPr>%s</%sPr><m:e>%s</m:e><m:lim>%s</m:lim></%s>" % (
+			new, new, ctrl, new, den, num, new) + xml[end:]
 
 
 # Word 方程式的輸入格式（LaTeX／UnicodeMath）沒有 COM 屬性，只能用功能區按鈕切換；
