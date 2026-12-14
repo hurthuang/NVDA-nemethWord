@@ -6,6 +6,7 @@
 import hashlib
 import os
 import re
+import unicodedata
 
 import comtypes.client
 from logHandler import log
@@ -79,7 +80,7 @@ def insertLatex(app, latex, replace=None):
 		om, built, start = _record(app, replace, lambda start: _build(app, latex))
 		if not geo or _geoLatex is True:
 			return om, built
-		ok = not _UNBUILT_RE.search(built)
+		ok = not leftoverCommand(built)
 		log.info("nemethWord: Word %s geometry LaTeX %s" % (getattr(app, "Build", "?"), ok))
 		_geoLatex = ok
 		if ok:
@@ -136,7 +137,14 @@ _GEO = (
 	(re.compile(r"\\overleftrightarrow(?![A-Za-z])\s*"), r"\breve", "\u0306", "\u2194"),
 	(re.compile(r"\\overset\s*\{\s*\\frown\s*\}\s*"), r"\acute", "\u0301", "\u2322"),
 )
-_UNBUILT_RE = re.compile(r"\\[A-Za-z]")
+_UNBUILT_RE = re.compile(r"\\[A-Za-z]+")
+
+
+def leftoverCommand(built):
+	"""Word 沒轉成數學式時留下的 LaTeX 指令（例：\\overrightarrow），沒有就回 None。
+	Word 把留下的字母排成數學斜體（𝑜𝑣𝑒𝑟…），先用 NFKC 換回一般字母再找。"""
+	m = _UNBUILT_RE.search(unicodedata.normalize("NFKC", built or ""))
+	return m.group(0) if m else None
 # 這個 Word 認不認得這幾個指令：None 還不知道（第一次用到的時候試），True 認得，False 不認得。
 # 同一次 NVDA 執行期間記住
 _geoLatex = None
