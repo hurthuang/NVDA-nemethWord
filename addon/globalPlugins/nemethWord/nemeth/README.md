@@ -24,3 +24,7 @@
   小數點開頭 ⠼⠨、基線上的分隔 ⠐（+2 −⠐ +3、r⠐5）、MathCAT 的英文字母指示符 ⠰、撇號後的等號、
   刪節號 ⠄⠄⠄（`\ldots`）、除法餘數 ⠄⠄⠄⠄⠄⠄（`\cdots`）、句點 ⠸⠲（拿掉）；
   解析後：填空 ⠿ → `\square`、x̄ → `\bar{x}`、Word 不認得的指令（`\cent` 等）換成符號、逗號＋8
+
+2026-12-14：
+- `transformer.py`：上面是完整箭頭 ⠫⠒⠒⠕、⠫⠪⠒⠒⠕ 的也寫成 `\overrightarrow`、`\overleftrightarrow`
+  （原本是 `\overset{\rightarrow}`），跟縮寫箭頭一樣，Office 2024 才能一起處理（見 `../wordMath.py` 的 `_GEO`）

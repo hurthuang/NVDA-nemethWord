@@ -73,6 +73,27 @@ def _appFromDocWindow(hwnd):
 def insertLatex(app, latex, replace=None):
 	"""在游標處插入 LaTeX，交給 Word 轉成數學式；replace 是要換掉的數學式（OMath）。
 	整個動作是一個復原步驟。回傳 (OMath 物件, 轉好後的文字)。"""
+	global _geoLatex
+	geo = _hasGeo(latex)
+	if not (geo and _geoLatex is False):
+		om, built, start = _record(app, replace, lambda start: _build(app, latex))
+		if not geo or _geoLatex is True:
+			return om, built
+		ok = not _UNBUILT_RE.search(built)
+		log.info("nemethWord: Word %s geometry LaTeX %s" % (getattr(app, "Build", "?"), ok))
+		_geoLatex = ok
+		if ok:
+			return om, built
+		# Word 不認得直線、射線、弧的指令（Office 2024，2026-12-14 使用者回報）：撤掉重做
+		app.ActiveDocument.Undo(1)
+		if replace is not None:
+			replace = _mathAt(app.ActiveDocument, start)
+		app.Selection.SetRange(start, start)
+	return _insertGeo(app, latex, replace)
+
+
+def _record(app, replace, build):
+	"""一個復原步驟：（換掉 replace）在游標處用 build(start) 建數學式。回傳 (OMath, 文字, 起點)"""
 	sel = app.Selection
 	undo = app.UndoRecord
 	undo.StartCustomRecord("修改數學式" if replace is not None else "插入數學式")
@@ -82,11 +103,8 @@ def insertLatex(app, latex, replace=None):
 			start = r.Start
 			app.ActiveDocument.Range(start, r.End).Delete()
 			sel.SetRange(start, start)
-		rng = sel.Range
-		rng.Text = latex
-		mathRange = rng.OMaths.Add(rng)
-		om = mathRange.OMaths.Item(1)
-		_buildUpAsLatex(app, om)
+		start = sel.Range.Start
+		om = build(start)
 		end = om.Range.End
 		sel.SetRange(end, end)
 		# 游標停在數學式尾端時還在數學區裡（接著打的字會變成數學式），
@@ -95,7 +113,117 @@ def insertLatex(app, latex, replace=None):
 		built = om.Range.Text or ""
 	finally:
 		undo.EndCustomRecord()
+	return om, built, start
+
+
+def _build(app, latex):
+	"""在游標處放 LaTeX 文字，轉成數學式，回傳 OMath。"""
+	rng = app.Selection.Range
+	rng.Text = latex
+	mathRange = rng.OMaths.Add(rng)
+	om = mathRange.OMaths.Item(1)
+	_buildUpAsLatex(app, om)
+	return om
+
+
+# ── 直線、射線（向量）、弧：Office 2024 的 LaTeX 不認得 \overrightarrow、\overleftrightarrow、
+# \overset{\frown}，整串留成文字（2026-12-14 使用者回報）。
+# 改用每個版本都有的重音指令當暫代記號讓 Word 建好，再把 XML 換成 Microsoft 365 做出來的結構
+# （上方群組字元 →、↔；上方極限 ⌢），兩個版本的數學式一模一樣，MathCAT 念法也一樣。
+# 暫代記號是這個附加元件不會產生的重音（\check ̌、\breve ̆、\acute ́）。
+_GEO = (
+	(re.compile(r"\\overrightarrow(?![A-Za-z])\s*"), r"\check", "\u030c", "\u2192"),
+	(re.compile(r"\\overleftrightarrow(?![A-Za-z])\s*"), r"\breve", "\u0306", "\u2194"),
+	(re.compile(r"\\overset\s*\{\s*\\frown\s*\}\s*"), r"\acute", "\u0301", "\u2322"),
+)
+_UNBUILT_RE = re.compile(r"\\[A-Za-z]")
+# 這個 Word 認不認得這幾個指令：None 還不知道（第一次用到的時候試），True 認得，False 不認得。
+# 同一次 NVDA 執行期間記住
+_geoLatex = None
+
+
+def _hasGeo(latex):
+	return any(rx.search(latex) for rx, _, _, _ in _GEO)
+
+
+def _insertGeo(app, latex, replace):
+	"""Office 2024：用暫代記號建好、取出 XML 換成正確的結構，撤掉；
+	在暫存文件裡用 InsertXML 做出數學式，再複製進文件。
+	InsertXML 會結束正在記錄的復原步驟（不管用在哪份文件），所以都在復原步驟外面做，
+	文件的復原清單只留最後放進去的那一步，Ctrl+Z 一次就拿掉（換掉的數學式也回來）"""
+	for rx, ph, _, _ in _GEO:
+		latex = rx.sub(lambda m: ph, latex)
+	om, built, start = _record(app, replace, lambda start: _build(app, latex))
+	fixed = geoXml(om.Range.WordOpenXML)
+	doc = app.ActiveDocument
+	doc.Undo(1)
+	if replace is not None:
+		replace = _mathAt(doc, start)
+	app.Selection.SetRange(start, start)
+	tmp = doc.Application.Documents.Add("", False, 0, False)  # Template, NewTemplate, DocumentType, Visible
+	try:
+		tmp.Content.InsertXML(fixed)
+		src = tmp.OMaths.Item(1).Range.FormattedText
+
+		def put(start):
+			doc.Range(start, start).FormattedText = src
+			return _mathAt(doc, start)
+
+		om, built, start = _record(app, replace, put)
+	finally:
+		try:
+			tmp.Close(0)
+		except Exception:
+			log.exception("nemethWord: close temp document")
 	return om, built
+
+
+def _mathAt(doc, start):
+	"""從 start 開始的數學式（Range(start, start+1).OMaths 換過內容後只拿到一小段）"""
+	maths = doc.Range(start, start).Paragraphs.Item(1).Range.OMaths
+	for i in range(1, maths.Count + 1):
+		om = maths.Item(i)
+		if om.Range.Start <= start < om.Range.End:
+			return om
+	return doc.Range(start, start + 1).OMaths.Item(1)
+
+
+def _closing(xml, pos, tag):
+	"""xml[pos] 是 <tag> 的開頭，回傳對應的 </tag> 結尾位置（同名標籤可以巢狀）"""
+	rx = re.compile(r"<(/?)%s(?=[\s>/])[^>]*?(/?)>" % re.escape(tag))
+	depth = 0
+	for m in rx.finditer(xml, pos):
+		if m.group(2):
+			continue
+		depth += -1 if m.group(1) else 1
+		if depth == 0:
+			return m.end()
+	raise ValueError("unbalanced " + tag)
+
+
+def geoXml(xml):
+	"""把暫代的重音（m:acc）換成群組字元或上方極限"""
+	marks = {ch: new for _, _, ch, new in _GEO}
+	while True:
+		for m in re.finditer(r"<m:acc>", xml):
+			pr = re.match(r"<m:acc><m:accPr><m:chr m:val=\"(.)\"/>(.*?)</m:accPr>", xml[m.start():], re.S)
+			if pr and pr.group(1) in marks:
+				break
+		else:
+			return xml
+		s = m.start()
+		e = _closing(xml, s, "m:acc")
+		new = marks[pr.group(1)]
+		ctrl = pr.group(2)  # <m:ctrlPr>…</m:ctrlPr>
+		body = xml[s + pr.end():e - len("</m:acc>")]  # <m:e>…</m:e>
+		if new == "\u2322":
+			rpr = re.search(r"<w:rPr>.*?</w:rPr>", ctrl, re.S)
+			out = ("<m:limUpp><m:limUppPr>%s</m:limUppPr>%s<m:lim><m:r>%s<m:t>%s</m:t></m:r></m:lim></m:limUpp>"
+				% (ctrl, body, rpr.group(0) if rpr else "", new))
+		else:
+			out = ("<m:groupChr><m:groupChrPr><m:chr m:val=\"%s\"/><m:pos m:val=\"top\"/>"
+				"<m:vertJc m:val=\"bot\"/>%s</m:groupChrPr>%s</m:groupChr>" % (new, ctrl, body))
+		xml = xml[:s] + out + xml[e:]
 
 
 # Word 方程式的輸入格式（LaTeX／UnicodeMath）沒有 COM 屬性，只能用功能區按鈕切換；

@@ -10,6 +10,7 @@
 # See the file COPYING.txt for more details.
 import ctypes
 import os
+import re
 import sys
 
 import wx
@@ -616,7 +617,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		log.info("nemethWord: %s -> %s ; built %r at %s-%s" % (brl, latex, built, om.Range.Start, om.Range.End))
 		if "\\" in built:
-			ui.message("Word 沒有轉成數學式，請確認 Word 方程式的輸入格式是 LaTeX"
+			# 留下的指令名稱說出來：整串都沒轉多半是輸入格式不對，只剩一個指令是這版 Word 不認得
+			cmd = re.search(r"\\[A-Za-z]+", built)
+			ui.message("Word 沒有轉成數學式" + ("（留下 %s）" % cmd.group(0) if cmd else "")
+				+ "，請確認 Word 方程式的輸入格式是 LaTeX"
 				+ ("；按 Ctrl+Z 可以拿回原本的數學式" if edit else ""))
 			return
 		mml = self._present(app, om, prefix="已" + verb)

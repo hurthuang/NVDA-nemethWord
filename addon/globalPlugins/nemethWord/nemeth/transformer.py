@@ -74,6 +74,11 @@ class Nemeth2TexTransformer(Transformer):
 		# 上面是一槓（MathCAT 把 \bar 寫成 ⠐x⠣⠤⠻）：寫成 \bar，Word 才會做成上橫線，不是上面放減號
 		if items[1].strip() == "-":
 			return r"\bar{" + items[0] + r"}"
+		# 上面是完整的箭頭 ⠫⠒⠒⠕、⠫⠪⠒⠒⠕（射線、直線的另一種寫法）：跟縮寫的一樣寫，
+		# Office 2024 不認得的時候才能一起換成別的寫法（wordMath._GEO）
+		arrow = {r"\rightarrow": r"\overrightarrow", r"\leftrightarrow": r"\overleftrightarrow"}.get(items[1].strip())
+		if arrow:
+			return arrow + r"{" + items[0] + r"}"
 		return r"\overset{" + items[1] + r"}{" + items[0] + r"}"
 
 	def exp_underover(self, items):
