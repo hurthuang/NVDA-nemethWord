@@ -1,0 +1,112 @@
+# 檢查這台 Word 的 LaTeX 方程式認得哪些指令（給測試、回報問題用）
+#
+# Copyright (C) 2026 hurt
+# This file is covered by the GNU General Public License version 2.
+# See the file COPYING.txt for more details.
+#
+# 開一份新文件，把這個附加元件會產生的 LaTeX 指令一個一個交給 Word 轉，記下 Word 沒轉的；
+# Word 不認得、但附加元件有備用做法的（wordMath._SPECIAL），再用插入的完整流程試一次。
+# 結果寫進 NVDA 記錄檔，念出摘要。做完把新文件關掉（不存）。
+import re
+import time
+
+from logHandler import log
+
+from . import wordMath
+
+# 結構（解析器會產生的寫法）
+_STRUCT = [
+	r"\frac{a}{b}", r"\dfrac{a}{b}", r"\sqrt{x}", r"\sqrt[3]{x}", r"x^{2}", r"x_{1}", r"x_{1}^{2}",
+	r"\bar{x}", r"\overline{AB}", r"\vec{a}", r"\hat{x}", r"\tilde{x}", r"\dot{x}", r"\ddot{x}",
+	r"\overrightarrow{AB}", r"\overleftrightarrow{AB}", r"\overset{\frown}{AB}", r"\overset{\cdot}{3}",
+	r"\overset{f\circ g}{\rightarrow}", r"\underset{n\rightarrow\infty}{lim} a", r"\underset{i<j}{\sum} a",
+	r"\binom{n}{k}", r"\text{if }x", r"\left( x \right)", r"\left| x \right|", r"\left\| x \right\|",
+	r"\left[ x \right]", r"\left\{ \begin{array}{l} x \\ y \end{array} \right.",
+	r"\begin{cases} x \\ y \end{cases}", r"\begin{bmatrix} a & b \\ c & d \end{bmatrix}",
+	r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}", r"\left|\begin{matrix} a & b \\ c & d \end{matrix}\right|",
+	r"\lim_{x \to 0} x", r"\sum_{i=1}^{n} i", r"\prod_{i=1}^{n} i", r"\int_{0}^{1} x", r"\iint f",
+	r"\iiint f", r"\oint f", r"\log_{2} x", r"\log x", r"\ln x", r"\sin x", r"\cos x", r"\tan x",
+	r"\cot x", r"\sec x", r"\csc x", r"\arcsin x", r"\min x", r"\max x",
+]
+# 符號（Nemeth 規則書範例轉出來用到的）
+_SYMBOLS = (
+	"times ldots cdots angle circ square triangle cdot emptyset theta pi alpha beta gamma Gamma mu "
+	"kappa tau chi epsilon infty div ast ne to rightarrow leftarrow leftrightarrow Rightarrow Leftarrow "
+	"Leftrightarrow longrightarrow longleftarrow Longrightarrow Longleftrightarrow uparrow downarrow "
+	"updownarrow nearrow nwarrow searrow swarrow circlearrowleft circlearrowright rightleftarrows "
+	"leftharpoonup leftharpoondown rightharpoonup rightharpoondown in notin ni sim approx cong equiv "
+	"propto exists forall partial nabla cap cup subset supset pm mp dagger oplus diamond vee wedge neg "
+	"geq leq ge le leqq parallel nparallel mid nmid perp bot smile frown blacksquare vdash dashv "
+	"fallingdotseq circeq nless ngtr because therefore langle rangle lceil rceil lfloor rfloor implies "
+	"iff prime"
+).split()
+
+CASES = _STRUCT + [r"a \%s b" % s for s in _SYMBOLS]
+
+
+def run(app):
+	"""回傳 (結果清單, 摘要)。結果每筆 (LaTeX, Word 留下的指令, 備用做法結果)"""
+	t0 = time.time()
+	orig = app.ActiveDocument
+	doc = app.Documents.Add()
+	results = []
+	try:
+		for latex in CASES:
+			left = []
+			fallback = None
+			try:
+				doc.Content.Delete()
+				app.Selection.SetRange(0, 0)
+				om = wordMath._build(app, latex)
+				left = wordMath.leftoverCommands(om.Range.Text or "")
+			except Exception as e:
+				left = ["錯誤：%s" % e]
+				log.info("nemethWord selftest: %r" % latex, exc_info=True)
+			need = [c for c, rx in wordMath._SPECIAL.items() if rx.search(latex)]
+			for c in need:
+				wordMath._support[c] = not any(t.startswith("\\" + c) for t in left)
+			if left and any(wordMath._support.get(c) is False for c in need):
+				# 附加元件有備用做法：用插入的完整流程再試一次
+				try:
+					doc.Content.Delete()
+					app.Selection.SetRange(0, 0)
+					om, built = wordMath.insertLatex(app, latex)
+					rest = wordMath.leftoverCommands(built)
+					wordMath.ommlToMathMl(app, om)
+					fallback = "備用做法失敗（留下 %s）" % " ".join(rest) if rest else "備用做法成功"
+				except Exception as e:
+					fallback = "備用做法錯誤：%s" % e
+					log.info("nemethWord selftest fallback: %r" % latex, exc_info=True)
+			results.append((latex, left, fallback))
+	finally:
+		try:
+			doc.Close(0)
+		except Exception:
+			log.exception("nemethWord selftest: close document")
+		try:
+			orig.Activate()
+		except Exception:
+			pass
+	bad = [r for r in results if r[1]]
+	fixed = [r for r in bad if r[2] == "備用做法成功"]
+	lines = ["nemethWord selftest: Word %s (%s)，%d 個，Word 沒轉 %d 個，備用做法成功 %d 個，%.1f 秒" % (
+		getattr(app, "Build", "?"), getattr(app, "Version", "?"), len(results), len(bad), len(fixed), time.time() - t0)]
+	for latex, left, fb in bad:
+		lines.append("  %s → 留下 %s%s" % (latex, " ".join(left), "；" + fb if fb else ""))
+	log.info("\n".join(lines))
+	names = []
+	for latex, left, fb in bad:
+		if fb == "備用做法成功":
+			continue
+		# 留下的字常黏著後面的字母（\binomnk）：用測試的 LaTeX 裡對得上的指令名稱
+		for t in left:
+			cmds = [c for c in re.findall(r"\\[A-Za-z]+", latex) if t.startswith(c)]
+			name = max(cmds, key=len) if cmds else t
+			if name not in names:
+				names.append(name)
+	summary = "檢查完成：%d 個數學指令，Word 都認得" % len(results) if not bad else (
+		"檢查完成：%d 個數學指令，Word 不認得 %d 個" % (len(results), len(bad))
+		+ ("，其中 %d 個附加元件已經會處理" % len(fixed) if fixed else "")
+		+ ("。還不會處理的：%s" % "、".join(names[:12]) + ("等" if len(names) > 12 else "") if names else "")
+		+ "。詳細結果記在 NVDA 記錄檔")
+	return results, summary

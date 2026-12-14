@@ -27,7 +27,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import multiline, updater, wordMath
+from . import multiline, selftest, updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -402,6 +402,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._translator = None
 		# 開機後在背景查一次新版本，有新版才問；延遲幾秒，不搶 NVDA 啟動
 		wx.CallLater(5000, updater.check, True)
+		# NVDA 選單 → 工具：檢查這台 Word 認得哪些 LaTeX 指令（回報問題用）
+		self._testItem = None
+		try:
+			tools = gui.mainFrame.sysTrayIcon.toolsMenu
+			self._testItem = tools.Append(wx.ID_ANY, "Nemeth 數學式：檢查 Word 支援的數學指令")
+			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onSelfTest, self._testItem)
+		except Exception:
+			log.exception("nemethWord: tools menu")
 
 	def terminate(self):
 		# 輸入框還開著（NVDA 結束或重新載入附加元件）：照關閉的流程收，
@@ -414,7 +422,44 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				dlg.Destroy()
 			except Exception:
 				log.exception("nemethWord: close dialog on terminate")
+		if self._testItem:
+			try:
+				gui.mainFrame.sysTrayIcon.toolsMenu.Remove(self._testItem)
+			except (AttributeError, RuntimeError):
+				pass
 		super().terminate()
+
+	def _onSelfTest(self, evt):
+		# 選單關掉、焦點回到 Word 才開始；3 秒沒回到 Word 就說要先切到 Word
+		self._afterWordFocus(self._selfTest,
+			onTimeout=lambda: ui.message("要在 Word 文件裡才能檢查：先切到 Word，再從 NVDA 選單的工具執行"))
+
+	def _selfTest(self):
+		focus = self._inWord()
+		if not focus:
+			ui.message("要在 Word 文件裡才能檢查：先切到 Word，再從 NVDA 選單的工具執行")
+			return
+		try:
+			app = wordMath.getWordApp(focus)
+		except Exception:
+			log.exception("nemethWord: Word")
+			ui.message("找不到 Word")
+			return
+		if not wordMath.hasLatexInput(app):
+			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
+			return
+		ui.message("開始檢查 Word 支援的數學指令，會開一份新文件，做完自動關掉，大約幾秒鐘")
+
+		def go():
+			try:
+				_, summary = selftest.run(app)
+			except Exception:
+				log.exception("nemethWord: selftest")
+				summary = "檢查失敗，原因記在 NVDA 記錄檔"
+			speech.cancelSpeech()
+			wx.CallLater(500, ui.message, summary)
+
+		wx.CallLater(2000, go)
 
 	def _toLatex(self, brl):
 		# 聯立方程式、矩陣（好幾列）：每一列、每個元素各自用單行的轉換，再組成 cases／bmatrix

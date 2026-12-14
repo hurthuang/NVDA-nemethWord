@@ -7,7 +7,7 @@
 ## 需求
 
 - NVDA：目前只在 NVDA 2026.3 測過。念出與點字用 NVDA 內建的 MathCAT。
-- Word：Microsoft 365 的 Word，或 Word 2021 以後的版本（桌面版；方程式要能用 LaTeX 輸入）。Word 2019 以前不能用，按 NVDA+Alt+W 會提醒。目前只在 Microsoft 365 測過。
+- Word：Microsoft 365 的 Word，或 Word 2021 以後的版本（桌面版；方程式要能用 LaTeX 輸入）。Word 2019 以前不能用，按 NVDA+Alt+W 會提醒。目前在 Microsoft 365 與 Office 2024 試過。
 
 ## 安裝
 
@@ -68,6 +68,13 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 - **點字輸入法助手**：輸入框開著時會暫停它的鍵盤六點輸入（組到一半的注音會清掉），關掉輸入框後恢復。
 - **PC Keyboard Braille Input**：可以直接在輸入框裡打。
 - 輸入框不使用 Windows 輸入法（微軟注音在中文模式也不影響）。
+
+## 回報問題
+
+不同版本的 Word 認得的 LaTeX 指令不一樣（例：Office 2024 不認得射線、弧、循環小數用的指令，附加元件會自動改用別的做法）。數學式插入後留成一串「\\overset…」這類文字時：
+
+1. 在 Word 文件裡打開 NVDA 選單 → 工具 →「Nemeth 數學式：檢查 Word 支援的數學指令」。會開一份新文件，把附加元件用到的指令一個一個試過，幾秒後自動關掉，念出 Word 不認得幾個。
+2. 到 [Issues](https://github.com/hurthuang/NVDA-nemethWord/issues) 回報，附上 NVDA 記錄檔（NVDA 選單 → 工具 → 檢視記錄檔），詳細結果在裡面。
 
 ## 已知限制
 

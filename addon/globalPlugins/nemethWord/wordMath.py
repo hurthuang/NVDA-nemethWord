@@ -74,23 +74,26 @@ def _appFromDocWindow(hwnd):
 def insertLatex(app, latex, replace=None):
 	"""在游標處插入 LaTeX，交給 Word 轉成數學式；replace 是要換掉的數學式（OMath）。
 	整個動作是一個復原步驟。回傳 (OMath 物件, 轉好後的文字)。"""
-	global _geoLatex
-	geo = _hasGeo(latex)
-	if not (geo and _geoLatex is False):
+	need = {c for c, rx in _SPECIAL.items() if rx.search(latex)}
+	bad = {c for c in need if _support.get(c) is False}
+	if not bad:
 		om, built, start = _record(app, replace, lambda start: _build(app, latex))
-		if not geo or _geoLatex is True:
+		unknown = [c for c in need if c not in _support]
+		if not unknown:
 			return om, built
-		ok = not leftoverCommand(built)
-		log.info("nemethWord: Word %s geometry LaTeX %s" % (getattr(app, "Build", "?"), ok))
-		_geoLatex = ok
-		if ok:
+		left = leftoverCommands(built)
+		for c in unknown:
+			_support[c] = not any(t.startswith("\\" + c) for t in left)
+			log.info("nemethWord: Word %s LaTeX \\%s %s" % (getattr(app, "Build", "?"), c, _support[c]))
+		bad = {c for c in need if _support[c] is False}
+		if not bad:
 			return om, built
-		# Word 不認得直線、射線、弧的指令（Office 2024，2026-12-14 使用者回報）：撤掉重做
+		# Word 不認得（Office 2024，2026-12-14 使用者回報）：撤掉重做
 		app.ActiveDocument.Undo(1)
 		if replace is not None:
 			replace = _mathAt(app.ActiveDocument, start)
 		app.Selection.SetRange(start, start)
-	return _insertGeo(app, latex, replace)
+	return _insertGeo(app, latex, replace, bad)
 
 
 def _record(app, replace, build):
@@ -127,42 +130,97 @@ def _build(app, latex):
 	return om
 
 
-# ── 直線、射線（向量）、弧：Office 2024 的 LaTeX 不認得 \overrightarrow、\overleftrightarrow、
-# \overset{\frown}，整串留成文字（2026-12-14 使用者回報）。
-# 改用每個版本都有的重音指令當暫代記號讓 Word 建好，再把 XML 換成 Microsoft 365 做出來的結構
-# （上方群組字元 →、↔；上方極限 ⌢），兩個版本的數學式一模一樣，MathCAT 念法也一樣。
-# 暫代記號是這個附加元件不會產生的重音（\check ̌、\breve ̆、\acute ́）。
+# ── Office 2024 的 LaTeX 不認得的指令（2026-12-14 使用者回報，整串留成文字）：
+# 直線、射線（向量）\overrightarrow、\overleftrightarrow，上下加字 \overset、\underset（弧、循環小數、
+# 極限、箭頭上下的字…）。改用每個版本都有的寫法當暫代讓 Word 建好，再把 XML 換成 Microsoft 365
+# 做出來的結構，兩個版本的數學式一模一樣，MathCAT 念法也一樣：
+# - 箭頭：這個附加元件不會產生的重音（\check ̌、\breve ̆）→ 上方群組字元 →、↔
+# - 上下加字：{記號 Y}^{X}、{記號 Y}_{X} → 上方極限、下方極限（記號是私用區字元，建好後拿掉）
 _GEO = (
-	(re.compile(r"\\overrightarrow(?![A-Za-z])\s*"), r"\check", "\u030c", "\u2192"),
-	(re.compile(r"\\overleftrightarrow(?![A-Za-z])\s*"), r"\breve", "\u0306", "\u2194"),
-	(re.compile(r"\\overset\s*\{\s*\\frown\s*\}\s*"), r"\acute", "\u0301", "\u2322"),
+	(re.compile(r"\\overrightarrow(?![A-Za-z])\s*"), r"\check", "\u030c", "\u2192", "overrightarrow"),
+	(re.compile(r"\\overleftrightarrow(?![A-Za-z])\s*"), r"\breve", "\u0306", "\u2194", "overleftrightarrow"),
 )
+_SPECIAL = {c: re.compile(r"\\%s(?![A-Za-z])" % c) for c in ("overrightarrow", "overleftrightarrow", "overset", "underset")}
+_MARK = "\ue000"
 _UNBUILT_RE = re.compile(r"\\[A-Za-z]+")
 
 
-def leftoverCommand(built):
-	"""Word 沒轉成數學式時留下的 LaTeX 指令（例：\\overrightarrow），沒有就回 None。
+def leftoverCommands(built):
+	"""Word 沒轉成數學式時留下的 LaTeX 指令（例：\\overrightarrowa，後面可能黏著字母）。
 	Word 把留下的字母排成數學斜體（𝑜𝑣𝑒𝑟…），先用 NFKC 換回一般字母再找。"""
-	m = _UNBUILT_RE.search(unicodedata.normalize("NFKC", built or ""))
-	return m.group(0) if m else None
-# 這個 Word 認不認得這幾個指令：None 還不知道（第一次用到的時候試），True 認得，False 不認得。
+	return _UNBUILT_RE.findall(unicodedata.normalize("NFKC", built or ""))
+
+
+def leftoverCommand(built):
+	"""留下的第一個指令，沒有就回 None"""
+	left = leftoverCommands(built)
+	return left[0] if left else None
+
+
+# 這個 Word 認不認得 _SPECIAL 的指令：沒有記錄是還不知道（第一次用到的時候試），True 認得，False 不認得。
 # 同一次 NVDA 執行期間記住
-_geoLatex = None
+_support = {}
 
 
-def _hasGeo(latex):
-	return any(rx.search(latex) for rx, _, _, _ in _GEO)
+def _braced(s, i):
+	"""s[i:] 開頭（可以先有空白）的 {…}：回傳 (內容, 結束位置)；不是大括號或沒配對回 None"""
+	while i < len(s) and s[i] == " ":
+		i += 1
+	if i >= len(s) or s[i] != "{":
+		return None
+	depth = 0
+	j = i
+	while j < len(s):
+		ch = s[j]
+		if ch == "\\":
+			j += 2
+			continue
+		if ch == "{":
+			depth += 1
+		elif ch == "}":
+			depth -= 1
+			if depth == 0:
+				return s[i + 1:j], j + 1
+		j += 1
+	return None
 
 
-def _insertGeo(app, latex, replace):
-	"""Office 2024：用暫代記號建好、取出 XML 換成正確的結構，撤掉；
+_SETS_RE = re.compile(r"\\(overset|underset)(?![A-Za-z])")
+
+
+def _scriptSets(latex, cmds):
+	"""\\overset{X}{Y} → {{記號 Y}^{X}}、\\underset{X}{Y} → {{記號 Y}_{X}}（只換 cmds 裡的，可以巢狀；
+	外面多包一層，後面接 ^{2} 時才不會變成兩層上標）"""
+	out = []
+	i = 0
+	while True:
+		m = _SETS_RE.search(latex, i)
+		if not m:
+			out.append(latex[i:])
+			return "".join(out)
+		a = m.group(1) in cmds and _braced(latex, m.end())
+		b = a and _braced(latex, a[1])
+		if not b:
+			out.append(latex[i:m.end()])
+			i = m.end()
+			continue
+		out.append(latex[i:m.start()])
+		out.append("{{%s%s}%s{%s}}" % (_MARK, _scriptSets(b[0], cmds),
+			"^" if m.group(1) == "overset" else "_", _scriptSets(a[0], cmds)))
+		i = b[1]
+
+
+def _insertGeo(app, latex, replace, bad):
+	"""Office 2024：用暫代寫法建好、取出 XML 換成正確的結構，撤掉；
 	在暫存文件裡用 InsertXML 做出數學式，再複製進文件。
 	InsertXML 會結束正在記錄的復原步驟（不管用在哪份文件），所以都在復原步驟外面做，
 	文件的復原清單只留最後放進去的那一步，Ctrl+Z 一次就拿掉（換掉的數學式也回來）"""
-	for rx, ph, _, _ in _GEO:
-		latex = rx.sub(lambda m: ph, latex)
+	for rx, ph, _, _, c in _GEO:
+		if c in bad:
+			latex = rx.sub(lambda m: ph, latex)
+	latex = _scriptSets(latex, bad)
 	om, built, start = _record(app, replace, lambda start: _build(app, latex))
-	fixed = geoXml(om.Range.WordOpenXML)
+	fixed = scriptXml(geoXml(om.Range.WordOpenXML))
 	doc = app.ActiveDocument
 	doc.Undo(1)
 	if replace is not None:
@@ -178,6 +236,9 @@ def _insertGeo(app, latex, replace):
 			return _mathAt(doc, start)
 
 		om, built, start = _record(app, replace, put)
+		global _lastGeo
+		m = _OMML_RE.search(fixed)
+		_lastGeo = ((doc.FullName, om.Range.Start, om.Range.End), m.group(0)) if m else None
 	finally:
 		try:
 			tmp.Close(0)
@@ -210,8 +271,8 @@ def _closing(xml, pos, tag):
 
 
 def geoXml(xml):
-	"""把暫代的重音（m:acc）換成群組字元或上方極限"""
-	marks = {ch: new for _, _, ch, new in _GEO}
+	"""把暫代的重音（m:acc）換成上方群組字元"""
+	marks = {ch: new for _, _, ch, new, _ in _GEO}
 	while True:
 		for m in re.finditer(r"<m:acc>", xml):
 			pr = re.match(r"<m:acc><m:accPr><m:chr m:val=\"(.)\"/>(.*?)</m:accPr>", xml[m.start():], re.S)
@@ -224,14 +285,54 @@ def geoXml(xml):
 		new = marks[pr.group(1)]
 		ctrl = pr.group(2)  # <m:ctrlPr>…</m:ctrlPr>
 		body = xml[s + pr.end():e - len("</m:acc>")]  # <m:e>…</m:e>
-		if new == "\u2322":
-			rpr = re.search(r"<w:rPr>.*?</w:rPr>", ctrl, re.S)
-			out = ("<m:limUpp><m:limUppPr>%s</m:limUppPr>%s<m:lim><m:r>%s<m:t>%s</m:t></m:r></m:lim></m:limUpp>"
-				% (ctrl, body, rpr.group(0) if rpr else "", new))
-		else:
-			out = ("<m:groupChr><m:groupChrPr><m:chr m:val=\"%s\"/><m:pos m:val=\"top\"/>"
-				"<m:vertJc m:val=\"bot\"/>%s</m:groupChrPr>%s</m:groupChr>" % (new, ctrl, body))
+		out = ("<m:groupChr><m:groupChrPr><m:chr m:val=\"%s\"/><m:pos m:val=\"top\"/>"
+			"<m:vertJc m:val=\"bot\"/>%s</m:groupChrPr>%s</m:groupChr>" % (new, ctrl, body))
 		xml = xml[:s] + out + xml[e:]
+
+
+# 暫代的上標／下標 → 上方／下方極限
+_SCRIPTS = {"m:sSup": ("m:sup", "m:limUpp"), "m:sSub": ("m:sub", "m:limLow")}
+
+
+def scriptXml(xml):
+	"""把底數開頭有記號的上標、下標（{記號 Y}^{X}）換成上方、下方極限，拿掉記號"""
+	while True:
+		i = xml.find(_MARK)
+		if i < 0:
+			return xml
+		# 記號在 <m:e> 的第一個字，前面最近的 <m:sSup>／<m:sSub> 開頭就是包住它的那個
+		s, tag = max((xml.rfind("<%s>" % t, 0, i), t) for t in _SCRIPTS)
+		if s < 0:
+			raise ValueError("mark outside script")
+		sub, new = _SCRIPTS[tag]
+		end = _closing(xml, s, tag)
+		p = s + len("<%s>" % tag)
+		pr = ""
+		if xml.startswith("<%sPr>" % tag, p):
+			q = xml.index("</%sPr>" % tag, p) + len("</%sPr>" % tag)
+			pr = "<%sPr>%s</%sPr>" % (new, xml[p + len("<%sPr>" % tag):q - len("</%sPr>" % tag)], new)
+			p = q
+		if not xml.startswith("<m:e>", p) or i > _closing(xml, p, "m:e"):
+			raise ValueError("mark not in script base")
+		ee = _closing(xml, p, "m:e")
+		lim = xml[ee:end - len("</%s>" % tag)]
+		if not (lim.startswith("<%s>" % sub) and lim.endswith("</%s>" % sub)):
+			raise ValueError("unexpected script " + lim[:40])
+		lim = "<m:lim>" + lim[len("<%s>" % sub):-len("</%s>" % sub)] + "</m:lim>"
+		# 拿掉記號；記號自己一個 run（後面接的是結構，例：∑）就整個 run 拿掉
+		base = xml[p:ee]
+		k = base.index(_MARK)
+		rs = base.rfind("<m:r>", 0, k)
+		rend = base.find("</m:r>", k)
+		if rs >= 0 and rend >= 0:
+			rend += len("</m:r>")
+			run = base[rs:rend].replace(_MARK, "", 1)
+			if re.search(r"<m:t(?:\s[^>]*)?></m:t>|<m:t(?:\s[^>]*)?/>", run):
+				run = ""
+			base = base[:rs] + run + base[rend:]
+		else:
+			base = base.replace(_MARK, "", 1)
+		xml = xml[:s] + "<%s>%s%s%s</%s>" % (new, pr, base, lim, new) + xml[end:]
 
 
 # Word 方程式的輸入格式（LaTeX／UnicodeMath）沒有 COM 屬性，只能用功能區按鈕切換；
@@ -290,12 +391,54 @@ def _fixMathMl(mml):
 	return mml
 
 
+_OMML_RE = re.compile(r"<m:oMathPara\b.*?</m:oMathPara>|<m:oMath\b.*?</m:oMath>", re.S)
+
+
+def _bodyOf(xml):
+	"""WordOpenXML 裡 document.xml 的 <w:body>，記 log 用"""
+	m = re.search(r"<w:body>.*?</w:body>", xml, re.S)
+	return m.group(0) if m else xml[-2000:]
+
+
+def _ommlOf(om):
+	"""這個數學式的 OMML（<m:oMath>／<m:oMathPara>）。
+	Office 2024 從暫存文件複製進來的數學式，om.Range.WordOpenXML 有時找不到數學式
+	（12-14 實測），改從整段的 XML 照順序找；再不行，剛插入的用我們自己做的那份"""
+	r = om.Range
+	xml = r.WordOpenXML
+	m = _OMML_RE.search(xml)
+	if m:
+		return m.group(0)
+	start, end = r.Start, r.End
+	log.info("nemethWord: no OMML in range %s-%s (%d chars, %d m:oMath): %s"
+		% (start, end, len(xml), xml.count("<m:oMath"), _bodyOf(xml)[:3000]))
+	try:
+		para = r.Paragraphs.Item(1).Range
+		maths = para.OMaths
+		found = _OMML_RE.findall(para.WordOpenXML)
+		if len(found) == maths.Count:
+			for i in range(1, maths.Count + 1):
+				if maths.Item(i).Range.Start == start:
+					log.info("nemethWord: OMML from paragraph (%d of %d)" % (i, maths.Count))
+					# 只取一個數學式時 Word 一定包 oMathPara；包起來，MathML（文件變數的雜湊）才一樣
+					f = found[i - 1]
+					return f if f.startswith("<m:oMathPara") else "<m:oMathPara>" + f + "</m:oMathPara>"
+		log.info("nemethWord: paragraph has %d OMaths, %d OMML" % (maths.Count, len(found)))
+	except Exception:
+		log.exception("nemethWord: OMML from paragraph")
+	last = _lastGeo
+	if last and last[0] == (r.Document.FullName, start, end):
+		log.info("nemethWord: OMML from inserted XML")
+		return last[1]
+	raise ValueError("找不到數學式內容")
+
+
+# 最近一次用 _insertGeo 放進去的數學式：((文件, 開始, 結束), OMML)
+_lastGeo = None
+
+
 def ommlToMathMl(app, om):
-	xml = om.Range.WordOpenXML
-	m = re.search(r"<m:oMathPara\b.*?</m:oMathPara>|<m:oMath\b.*?</m:oMath>", xml, re.S)
-	if not m:
-		raise ValueError("找不到數學式內容")
-	frag = re.sub(r"^<m:(oMathPara|oMath)\b", lambda mm: "<m:%s %s" % (mm.group(1), OMML_NS), m.group(0), count=1)
+	frag = re.sub(r"^<m:(oMathPara|oMath)\b", lambda mm: "<m:%s %s" % (mm.group(1), OMML_NS), _ommlOf(om), count=1)
 	src = comtypes.client.CreateObject("MSXML2.DOMDocument.6.0", dynamic=True)
 	setattr(src, "async", False)
 	if not src.loadXML(frag):
