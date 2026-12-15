@@ -19,6 +19,7 @@ _STRUCT = [
 	r"\frac{a}{b}", r"\dfrac{a}{b}", r"\sqrt{x}", r"\sqrt[3]{x}", r"x^{2}", r"x_{1}", r"x_{1}^{2}",
 	r"\bar{x}", r"\overline{AB}", r"\vec{a}", r"\hat{x}", r"\tilde{x}", r"\dot{x}", r"\ddot{x}",
 	r"\overrightarrow{AB}", r"\overleftrightarrow{AB}", r"\overset{\frown}{AB}", r"\overset{\cdot}{3}",
+	r"\overset{\rightharpoonup}{AB}", r"\mathbf{v}", r"\mathbf{A}", r"\boldsymbol{v}",
 	r"\overset{f\circ g}{\rightarrow}", r"\underset{n\rightarrow\infty}{lim} a", r"\underset{i<j}{\sum} a",
 	r"\binom{n}{k}", r"\text{if }x", r"\left( x \right)", r"\left| x \right|", r"\left\| x \right\|",
 	r"\left[ x \right]", r"\left\{ \begin{array}{l} x \\ y \end{array} \right.",

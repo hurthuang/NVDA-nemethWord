@@ -20,9 +20,7 @@ grammar = r"""
 	i: s -> exp_interm
 		| "⠐" exp? "⠣⠫⠪⠒⠒⠕⠻" -> exp_line
 		| "⠐" exp? "⠣⠱⠻" -> exp_line_segment
-		| "⠐" exp? "⠣⠫⠕⠻" -> exp_ray
 		| "⠐" exp? "⠣⠫⠁⠻" -> exp_arc
-		| "⠐" exp? "⠣⠫⠒⠒⠈⠕⠻" -> exp_vector
 		| "⠷⠠⠉⠰" exp? "⠐⠘" exp? "⠐⠾" -> exp_binom
 		| "⠐⠇⠊⠍⠩" exp? ("⠀⠫⠕⠀" | "⠀⠫⠒⠒⠕⠀") exp? "⠻" -> exp_limit
 		| BPUO "{SUB_O}" exp? "{SUB_C}" "{SUP_O}" exp? "{SUP_C}" -> exp_subsup_symbol
@@ -52,10 +50,12 @@ grammar = r"""
 		| EN_LOWERCASE
 		| EN_UPPERCASE
 		| EN_UPPERCASE_CONTINUE
+		| EN_BOLD
 		| OTHER
 	EN_LOWERCASE: /({ens})/
 	EN_UPPERCASE: /(⠠({ens}))/
 	EN_UPPERCASE_CONTINUE.1: /⠠⠠({ens})+(⠠⠄({ens}))?/
+	EN_BOLD.2: /[\ue0b0\ue0b1]⠠?({ens})/
 	NUMBER: /⠼?({numbers})+/
 	OPERAND: /(⠬|⠤|⠈⠡|⠡|⠨⠌|⠨⠅|⠨⠂|⠐⠅)+/
 	OTHER.-1: /({symbols})/

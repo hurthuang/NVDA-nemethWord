@@ -39,12 +39,29 @@ class Nemeth2TexTransformer(Transformer):
 	def exp(self, items):
 		return "".join(items)
 
+	@staticmethod
+	def _scriptBase(items):
+		"""上下標的底是 \overrightarrow{…}、\overleftrightarrow{…}（向量、射線、直線）時改寫成 \overset：
+		Word 會把 groupChr 後面接的 ^、_ 做成放在正上方、正下方（跟 \overbrace 一樣），
+		向量的平方 ⠐⠁⠣⠫⠕⠻⠘⠆ 變成 a 上面疊 → 和 2（12-15 這台 Microsoft 365 實測）"""
+		base = items[0].strip()
+		for cmd, ch in ((r"\overrightarrow{", r"\rightarrow"), (r"\overleftrightarrow{", r"\leftrightarrow")):
+			if base.startswith(cmd) and base.endswith("}"):
+				depth = 0
+				for i, c in enumerate(base[len(cmd) - 1:], len(cmd) - 1):
+					depth += {"{": 1, "}": -1}.get(c, 0)
+					if depth == 0:
+						break
+				if i == len(base) - 1:
+					return [r"\overset{" + ch + "}{" + base[len(cmd):-1] + "}"] + list(items[1:])
+		return items
+
 	def exp_sup(self, items):
-		items = self.curly_brace(items)
+		items = self.curly_brace(self._scriptBase(items))
 		return items[0] + r"^" + items[1]
 
 	def exp_sub(self, items):
-		items = self.curly_brace(items)
+		items = self.curly_brace(self._scriptBase(items))
 		return items[0] + r"_" + items[1]
 
 	def exp_sup_simple(self, items):
@@ -52,12 +69,12 @@ class Nemeth2TexTransformer(Transformer):
 		return items[0] + r"^" + items[1]
 
 	def exp_subsup(self, items):
-		items = self.curly_brace(items)
+		items = self.curly_brace(self._scriptBase(items))
 		return items[0] + r"_" + items[1] + r"^" + items[2]
 
 	def exp_supsub(self, items):
 		# 不同時的上下標（§14.11.2）：上標比下標靠近底數
-		items = self.curly_brace(items)
+		items = self.curly_brace(self._scriptBase(items))
 		return r"{" + items[0] + r"^" + items[1] + r"}_" + items[2]
 
 	def script_comma(self, items):
@@ -110,14 +127,8 @@ class Nemeth2TexTransformer(Transformer):
 	def exp_line_segment(self, items):
 		return r"\overline{" + items[0] + r"}"
 
-	def exp_ray(self, items):
-		return r"\overrightarrow{" + items[0] + r"}"
-
 	def exp_arc(self, items):
 		return r"\overset{\frown}{" + items[0] + r"}"
-
-	def exp_vector(self, items):
-		return r"\vec{" + items[0] + r"}"
 
 	def exp_binom(self, items):
 		return r"\binom{" + items[1] + r"}{" + items[0] + "}"
@@ -147,6 +158,13 @@ class Nemeth2TexTransformer(Transformer):
 	def EN_UPPERCASE(self, items):
 		result = self.translate(items.replace("⠠", ""), self.letter).upper()
 		return result
+
+	def EN_BOLD(self, items):
+		# 粗體字母（向量）⠸⠰⠧、粗斜體 ⠸⠨⠰⠧：translator 先換成 \ue0b0／\ue0b1（⠰ 才不會被當成下標）
+		letter = self.translate(items[1:].replace("⠠", ""), self.letter)
+		if "⠠" in items:
+			letter = letter.upper()
+		return (r"\mathbf{" if items[0] == "\ue0b0" else r"\boldsymbol{") + letter + "}"
 
 	def EN_LOWERCASE(self, items):
 		result = self.translate(items, self.letter)

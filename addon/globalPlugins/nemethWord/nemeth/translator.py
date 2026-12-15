@@ -56,9 +56,16 @@ class Nemeth2LaTeXTranslator:
 				data = "⠀" + data
 			else:
 				data = data[1:]
+		# 粗體字母 ⠸⠰⠧（向量常用粗體，Rule 7）、粗斜體 ⠸⠨⠰⠧（MathCAT 對 \boldsymbol 的寫法）：
+		# ⠰ 會被當成下標、⠸ 會被當成句點，先換成私用字元，文法的 EN_BOLD 再認
+		data = re.sub(r"⠸(⠨?)⠰(?=⠠?[⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠅⠇⠍⠝⠕⠏⠟⠗⠎⠞⠥⠧⠺⠭⠽⠵])",
+			lambda m: "\ue0b1" if m.group(1) else "\ue0b0", data)
 		# 右指箭頭的縮寫 ⠫⠕（Nemeth Rule 21.2 Example 21-8，教材與 vi-tools 都用這個）：
 		# 符號表只有完整的 ⠫⠒⠒⠕。前後要是空方或頭尾，才不會吃到 ⠣⠫⠕⠻（射線）這類
 		data = re.sub(r"(?:(?<=⠀)|^)⠫⠕(?=⠀|$)", "⠫⠒⠒⠕", data)
+		# 上面是縮寫箭頭的射線、向量 ⠣⠫⠕⠻ 也換成完整的：走一般的上方加字（transformer.exp_over 一樣寫成
+		# \overrightarrow），後面才能接上下標（向量的平方 ⠐⠁⠣⠫⠕⠻⠘⠆，原本解析失敗）
+		data = data.replace("⠣⠫⠕⠻", "⠣⠫⠒⠒⠕⠻")
 		# 相鄰的兩個絕對值 |x||y| 寫成 ⠳⠭⠳⠐⠳⠽⠳（中間的 ⠐ 是分隔用，Rule 24 Example 24-19、MathCAT 也這樣寫），
 		# 文法不認得；沒有 ⠐ 的 ⠳⠳ 是雙直線 ‖。換成空方（LaTeX 裡的空格 Word 不管）（2026-12-12 使用者回報）
 		data = data.replace("⠳⠐⠳", "⠳⠀⠳")

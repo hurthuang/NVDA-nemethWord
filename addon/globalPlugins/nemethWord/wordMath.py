@@ -143,6 +143,9 @@ def _build(app, latex, raw=False):
 _PLAIN = {
 	"dfrac": r"\frac", "square": "\u25a1", "dagger": "\u2020", "blacksquare": "\u25a0",
 	"ngtr": "\u226f", "implies": "\u27f9",
+	# 向量的 harpoon ⇀（⠫⠒⠒⠈⠕）放在 \overset 上面：12-15 比對 Microsoft 365 的 OMML 相同
+	"rightharpoonup": "\u21c0", "rightharpoondown": "\u21c1",
+	"leftharpoonup": "\u21bc", "leftharpoondown": "\u21bd",
 }
 _PLAIN_RE = re.compile(r"\\(%s)(?![A-Za-z])" % "|".join(_PLAIN))
 

@@ -28,3 +28,11 @@
 2026-12-14：
 - `transformer.py`：上面是完整箭頭 ⠫⠒⠒⠕、⠫⠪⠒⠒⠕ 的也寫成 `\overrightarrow`、`\overleftrightarrow`
   （原本是 `\overset{\rightarrow}`），跟縮寫箭頭一樣，Office 2024 才能一起處理（見 `../wordMath.py` 的 `_GEO`）
+
+2026-12-15（向量；大考點字的向量都寫成 harpoon ⠫⠒⠒⠈⠕）：
+- `grammar.py`、`transformer.py`：上面是 harpoon ⠫⠒⠒⠈⠕ 的不再寫成 `\vec`（Word 顯示成普通箭頭），
+  改走一般的上方加字 `\overset{\rightharpoonup}`；粗體字母 ⠸⠰ → `\mathbf`、粗斜體 ⠸⠨⠰ → `\boldsymbol`；
+  `\overrightarrow`、`\overleftrightarrow` 後面接上下標時改寫成 `\overset{\rightarrow}`
+  （Word 會把 groupChr 後面的 ^、_ 放到正上方、正下方）
+- `translator.py`：粗體字母的 ⠸⠰ 先換成私用字元（⠰ 才不會被當成下標）；
+  上面是縮寫箭頭的 ⠣⠫⠕⠻ 換成完整的 ⠣⠫⠒⠒⠕⠻，後面才能接上下標（向量的平方）
