@@ -63,7 +63,7 @@ def _probe(app, doc):
 		try:
 			doc.Content.Delete()
 			app.Selection.SetRange(0, 0)
-			om = wordMath._build(app, latex)
+			om = wordMath._build(app, latex, raw=True)
 			r = om.Range
 			try:
 				omml = wordMath._ommlOf(om)
@@ -87,7 +87,7 @@ def run(app):
 			try:
 				doc.Content.Delete()
 				app.Selection.SetRange(0, 0)
-				om = wordMath._build(app, latex)
+				om = wordMath._build(app, latex, raw=True)
 				left = wordMath.leftoverCommands(om.Range.Text or "")
 			except Exception as e:
 				left = ["錯誤：%s" % e]

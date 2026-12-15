@@ -74,7 +74,6 @@ def _appFromDocWindow(hwnd):
 def insertLatex(app, latex, replace=None):
 	"""在游標處插入 LaTeX，交給 Word 轉成數學式；replace 是要換掉的數學式（OMath）。
 	整個動作是一個復原步驟。回傳 (OMath 物件, 轉好後的文字)。"""
-	latex = plainLatex(latex)
 	need = {c for c, rx in _SPECIAL.items() if rx.search(latex)}
 	bad = {c for c in need if _support.get(c) is False}
 	if not bad:
@@ -121,13 +120,19 @@ def _record(app, replace, build):
 	return om, built, start
 
 
-def _build(app, latex):
-	"""在游標處放 LaTeX 文字，轉成數學式，回傳 OMath。"""
+def _build(app, latex, raw=False):
+	"""在游標處放 LaTeX 文字，轉成數學式，回傳 OMath。
+	先換成每個版本的 Word 都認得的寫法（plainLatex）；raw 是照原樣（檢查 Word 認得哪些指令用）"""
+	left = []
+	if not raw:
+		latex, left = plainLatex(latex)
 	rng = app.Selection.Range
 	rng.Text = latex
 	mathRange = rng.OMaths.Add(rng)
 	om = mathRange.OMaths.Item(1)
 	_buildUpAsLatex(app, om)
+	if any(left):
+		_alignLeft(om, left)
 	return om
 
 
@@ -142,8 +147,71 @@ _PLAIN = {
 _PLAIN_RE = re.compile(r"\\(%s)(?![A-Za-z])" % "|".join(_PLAIN))
 
 
+# 聯立方程式、矩陣：Office 2024 的 BuildUp 遇到 cases、bmatrix、pmatrix、array 直接出錯（12-14 檢查選單），
+# matrix 和 \left 括號可以。換成 \left 括號＋matrix，Microsoft 365 轉出來一模一樣（12-14 比對 OMML）；
+# array{l}（一列一個式子、靠左）換成 matrix 後只差在欄置中，建好再用物件模型改成靠左（也一模一樣）
+_ENVS = {
+	"bmatrix": (r"\left[\begin{matrix}", r"\end{matrix}\right]"),
+	"pmatrix": (r"\left(\begin{matrix}", r"\end{matrix}\right)"),
+	"cases": (r"\left\{\begin{matrix}", r"\end{matrix}\right."),
+}
+_ENV_RE = re.compile(r"\\(begin|end)\{(bmatrix|pmatrix|cases|array|matrix)\}(\{l\})?")
+
+
 def plainLatex(latex):
-	return _PLAIN_RE.sub(lambda m: _PLAIN[m.group(1)], latex)
+	"""換成每個版本的 Word 都認得的寫法。回傳 (LaTeX, 每個 matrix 要不要靠左)"""
+	latex = _PLAIN_RE.sub(lambda m: _PLAIN[m.group(1)], latex)
+	left = []
+	keep = []  # 每一層 begin 是不是照原樣（其他對齊方式的 array 這個附加元件不會產生）
+
+	def env(m):
+		kind, name, spec = m.group(1), m.group(2), m.group(3)
+		if kind == "begin":
+			keep.append(name == "array" and spec is None)
+			if keep[-1]:
+				return m.group(0)
+			left.append(name == "array")
+		elif (keep.pop() if keep else False):
+			return m.group(0)
+		if name in _ENVS:
+			return _ENVS[name][0 if kind == "begin" else 1]
+		return "\\%s{matrix}" % kind
+
+	return _ENV_RE.sub(env, latex), left
+
+
+def _matrices(om, out, depth=0):
+	"""om 裡的矩陣（OMathMat），照前後順序。參數的範圍跟外層一樣時 Word 會回到自己，不往下找"""
+	r = om.Range
+	fs = om.Functions
+	for i in range(1, fs.Count + 1):
+		f = fs.Item(i)
+		fr = f.Range
+		if f.Type == 12:  # wdOMathFunctionMat
+			out.append(f.Mat)
+		args = f.Args
+		for j in range(1, args.Count + 1):
+			a = args.Item(j)
+			ar = a.Range
+			if depth < 8 and (ar.Start, ar.End) not in ((fr.Start, fr.End), (r.Start, r.End)):
+				_matrices(a, out, depth + 1)
+	return out
+
+
+def _alignLeft(om, left):
+	"""left[i] 為真的第 i 個矩陣，每一欄靠左（array{l}）"""
+	try:
+		mats = _matrices(om, [])
+		if len(mats) != len(left):
+			log.info("nemethWord: %d matrices, expected %d" % (len(mats), len(left)))
+			return
+		for mat, l in zip(mats, left):
+			if l:
+				cols = mat.Cols
+				for i in range(1, cols.Count + 1):
+					cols.Item(i).Align = 1  # wdOMathHorizAlignLeft
+	except Exception:
+		log.exception("nemethWord: align matrix")
 
 
 # 直線、射線（向量）\overrightarrow、\overleftrightarrow，上下加字 \overset、\underset（弧、循環小數、
