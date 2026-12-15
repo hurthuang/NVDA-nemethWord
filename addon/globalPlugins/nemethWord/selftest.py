@@ -56,6 +56,9 @@ _PROBES = [
 	r"\matrix{a&b\\c&d}",
 	r"\begin{cases} x \\ y \end{cases}",
 	r"\left\{ x \right.",
+	# 只有一欄的 matrix：Office 2024 各列併成一格（12-15），多放一欄暫代再刪掉
+	r"\begin{matrix}x+y=6\\x-y=2\end{matrix}",
+	"\\begin{matrix}x+y=6&\ue002\\\\x-y=2&\ue002\\end{matrix}",
 ]
 
 

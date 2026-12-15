@@ -123,16 +123,17 @@ def _record(app, replace, build):
 def _build(app, latex, raw=False):
 	"""在游標處放 LaTeX 文字，轉成數學式，回傳 OMath。
 	先換成每個版本的 Word 都認得的寫法（plainLatex）；raw 是照原樣（檢查 Word 認得哪些指令用）"""
-	left = []
+	left = pad = []
 	if not raw:
 		latex, left = plainLatex(latex)
+		latex, pad = _padColumns(latex)
 	rng = app.Selection.Range
 	rng.Text = latex
 	mathRange = rng.OMaths.Add(rng)
 	om = mathRange.OMaths.Item(1)
 	_buildUpAsLatex(app, om)
-	if any(left):
-		_alignLeft(om, left)
+	if any(left) or any(pad):
+		_fixMatrices(om, left, pad)
 	return om
 
 
@@ -183,38 +184,92 @@ def plainLatex(latex):
 	return _ENV_RE.sub(env, latex), left
 
 
-def _matrices(om, out, depth=0):
-	"""om 裡的矩陣（OMathMat），照前後順序。參數的範圍跟外層一樣時 Word 會回到自己，不往下找"""
-	r = om.Range
-	fs = om.Functions
-	for i in range(1, fs.Count + 1):
-		f = fs.Item(i)
-		fr = f.Range
-		if f.Type == 12:  # wdOMathFunctionMat
-			out.append(f.Mat)
-		args = f.Args
-		for j in range(1, args.Count + 1):
-			a = args.Item(j)
-			ar = a.Range
-			if depth < 8 and (ar.Start, ar.End) not in ((fr.Start, fr.End), (r.Start, r.End)):
-				_matrices(a, out, depth + 1)
+# Office 2024 把只有一欄的 matrix 的各列併成一格（12-15 實測：聯立方程式變成「x+y=6x−y=2」；
+# 兩欄的 bmatrix 正常）。只有一欄的先在每列後面多放一欄暫代字元，建好再用物件模型刪掉那一欄，
+# Microsoft 365 這樣做出來的 OMML 跟直接寫一模一樣（12-15 比對）
+_PAD = "\ue002"
+_MAT_RE = re.compile(r"\\(begin|end)\{matrix\}|\\\\|&")
+
+
+def _padColumns(latex):
+	"""每個 matrix 照開頭的順序：只有一欄的每列後面加「&暫代」。回傳 (LaTeX, 每個 matrix 有沒有加)"""
+	pad = []
+	stack = []  # 每一層：(在 pad 的位置, 這一層的列結尾位置, 有沒有 &)
+	ends = []
+	for m in _MAT_RE.finditer(latex):
+		tok = m.group(0)
+		if m.group(1) == "begin":
+			pad.append(False)
+			stack.append([len(pad) - 1, [], False])
+		elif not stack:
+			continue
+		elif m.group(1) == "end":
+			i, rows, amp = stack.pop()
+			if not amp:
+				pad[i] = True
+				ends.extend(rows + [m.start()])
+		elif tok == "&":
+			stack[-1][2] = True
+		else:
+			stack[-1][1].append(m.start())
+	for pos in sorted(ends, reverse=True):
+		latex = latex[:pos] + "&" + _PAD + latex[pos:]
+	return latex, pad
+
+
+def _matrices(om):
+	"""om 裡的矩陣（OMathMat），照前後順序。
+	Word 的參數裡的 Functions 有時候回到外層（一格裡的 Functions 是整個矩陣），走過的範圍不再走"""
+	out = []
+	seen = set()
+
+	def walk(o, depth):
+		r = o.Range
+		fs = o.Functions
+		for i in range(1, fs.Count + 1):
+			f = fs.Item(i)
+			fr = f.Range
+			key = (f.Type, fr.Start, fr.End)
+			if key in seen:
+				continue
+			seen.add(key)
+			if f.Type == 12:  # wdOMathFunctionMat
+				out.append(f.Mat)
+			args = f.Args
+			for j in range(1, args.Count + 1):
+				a = args.Item(j)
+				ar = a.Range
+				k = (ar.Start, ar.End)
+				if depth < 8 and k not in seen and k not in ((fr.Start, fr.End), (r.Start, r.End)):
+					seen.add(k)
+					walk(a, depth + 1)
+
+	walk(om, 0)
 	return out
 
 
-def _alignLeft(om, left):
-	"""left[i] 為真的第 i 個矩陣，每一欄靠左（array{l}）"""
+def _fixMatrices(om, left, pad):
+	"""第 i 個矩陣：pad[i] 刪掉暫代的最後一欄，left[i] 每一欄靠左（array{l}）。
+	left 只算換過的矩陣，pad 算全部的 matrix；兩個都照開頭的順序，跟 Word 的前後順序一樣"""
 	try:
-		mats = _matrices(om, [])
-		if len(mats) != len(left):
-			log.info("nemethWord: %d matrices, expected %d" % (len(mats), len(left)))
+		mats = _matrices(om)
+		if len(mats) != len(pad):
+			log.info("nemethWord: %d matrices, expected %d" % (len(mats), len(pad)))
 			return
-		for mat, l in zip(mats, left):
-			if l:
-				cols = mat.Cols
-				for i in range(1, cols.Count + 1):
-					cols.Item(i).Align = 1  # wdOMathHorizAlignLeft
+		for mat, p in zip(mats, pad):
+			if p and mat.Cols.Count == 2:
+				mat.Cols.Item(2).Delete()
+		if any(left):
+			if len(mats) != len(left):
+				log.info("nemethWord: %d matrices, expected %d to align" % (len(mats), len(left)))
+				return
+			for mat, l in zip(mats, left):
+				if l:
+					cols = mat.Cols
+					for i in range(1, cols.Count + 1):
+						cols.Item(i).Align = 1  # wdOMathHorizAlignLeft
 	except Exception:
-		log.exception("nemethWord: align matrix")
+		log.exception("nemethWord: fix matrix")
 
 
 # 直線、射線（向量）\overrightarrow、\overleftrightarrow，上下加字 \overset、\underset（弧、循環小數、
