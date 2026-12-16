@@ -20,6 +20,7 @@
 # Copyright (C) 2026 hurt
 # This file is covered by the GNU General Public License version 2.
 import hashlib
+import html
 import json
 import os
 import re
@@ -40,6 +41,44 @@ except Exception:
 
 MATH_CLSID = "078B7ABA-54FC-457F-8551-6147E776A997"
 MATHML_FILTER = "MathML XML (Math)"
+
+
+# ---- 讀數學式：binom（nemethWord lo_helper.py 與 libreofficeMath helper/lo_helper.py 同一段，改時一起改）----
+_ANNOT_RE = re.compile(r"<annotation\b[^>]*>(.*?)</annotation>", re.S)
+_TABLE_WORD_RE = re.compile(r"\b(binom|matrix|stack)\b")
+_XML_DECL_RE = re.compile(r"<\?xml[^>]*\?>\s*")
+_NS = "http://www.w3.org/1998/Math/MathML"
+
+
+def binomForRead(mml):
+	"""LibreOffice 的 binom 匯出成兩列一欄的 mtable（跟 matrix 一模一樣），MathCAT 念成矩陣、點字 ⠠⠷…⠠⠾：
+	照 MathML 裡附的 StarMath 原文，binom 的表格換回 <mfrac linethickness="0">（Nemeth ⠷⠝⠩⠅⠾）"""
+	m = _ANNOT_RE.search(mml)
+	if not m or "binom" not in m.group(1):
+		return mml
+	words = _TABLE_WORD_RE.findall(html.unescape(m.group(1)))
+	try:
+		ET.register_namespace("", _NS)
+		root = ET.fromstring(_XML_DECL_RE.sub("", mml))
+	except ET.ParseError:
+		return mml
+	tables = list(root.iter("{%s}mtable" % _NS))
+	if len(tables) != len(words):
+		return mml
+	parent = {c: p for p in root.iter() for c in p}
+	for word, t in zip(words, tables):
+		rows = list(t)
+		if word != "binom" or len(rows) != 2 or any(len(r) != 1 for r in rows) or t not in parent:
+			continue
+		f = ET.Element("{%s}mfrac" % _NS, {"linethickness": "0"})
+		for r in rows:
+			g = ET.SubElement(f, "{%s}mrow" % _NS)
+			g.extend(list(r[0]))
+		p = parent[t]
+		i = list(p).index(t)
+		p.remove(t)
+		p.insert(i, f)
+	return ET.tostring(root, encoding="unicode")
 
 
 class Fail(Exception):
@@ -181,7 +220,92 @@ def _groupFuncs(e):
 		e.extend(out)
 
 
+_NUM_UNIT_RE = re.compile(r"^(\d+(?:\.\d+)?)([A-Za-z]+)$")
+_MINUS = ("-", "\u2212")
+
+
+def _el(tag, text=None, **attrib):
+	x = ET.Element("{%s}%s" % (MML_NS, tag), attrib)
+	if text is not None:
+		x.text = text
+	return x
+
+
+def _splitUnit(k):
+	"""latex2mathml 把 10cm 寫成 <mn>10cm</mn>（StarMath 的 10cm，點字多 ⠨）：拆成數字＋單位，回傳 (數字, 單位) 或 None"""
+	if _tag(k) != "mn":
+		return None
+	m = _NUM_UNIT_RE.match((k.text or "").strip())
+	if not m:
+		return None
+	return _el("mn", m.group(1)), _el("mi", m.group(2))
+
+
+def _binomTable(f):
+	"""\binom 的 <mfrac linethickness="0"> → 兩列一欄的 mtable（LibreOffice 匯入成 matrix，_fixFormula 再改成 binom）"""
+	tbl = _el("mtable", binom="1")
+	for part in list(f):
+		tr = ET.SubElement(tbl, "{%s}mtr" % MML_NS)
+		td = ET.SubElement(tr, "{%s}mtd" % MML_NS)
+		td.append(part)
+	return tbl
+
+
+def _preTree(e):
+	"""換掉子元素：數字＋單位、mo 裡的英文字、二項式、逗號後的負數"""
+	kids = list(e)
+	t = _tag(e)
+	# 聯立方程式 \begin{cases}：latex2mathml 只有左大括號、沒有右邊，LibreOffice 匯入時自己補成
+	# 「left lbrace … right lbrace」，後面多一個大括號：補一個空的右邊（同 \right.，匯入成 right none）
+	if (t == "mrow" and kids and _tag(kids[0]) == "mo" and kids[0].get("fence") == "true"
+			and kids[0].get("form") == "prefix" and not any(k.get("form") == "postfix" for k in kids[1:])):
+		e.append(_el("mo", fence="true", form="postfix", stretchy="true"))
+		kids = list(e)
+	new, changed, i = [], False, 0
+	while i < len(kids):
+		k = kids[i]
+		kt = _tag(k)
+		if kt in ("msup", "msub", "msubsup") and len(k) and _splitUnit(k[0]):
+			# 10cm²：次方只在單位上
+			num, unit = _splitUnit(k[0])
+			k.remove(k[0])
+			k.insert(0, unit)
+			g = _el("mrow")
+			g.extend([num, k])
+			new.append(g)
+			changed = True
+		elif _splitUnit(k):
+			g = _el("mrow")
+			g.extend(_splitUnit(k))
+			new.append(g)
+			changed = True
+		elif kt == "mo" and re.fullmatch(r"[A-Za-z]{2,}", (k.text or "").strip()):
+			# \min 這類 latex2mathml 寫成 <mo>min</mo>，LibreOffice 匯入只剩 m
+			new.append(_el("mi", k.text.strip()))
+			changed = True
+		elif kt == "mfrac" and k.get("linethickness") in ("0", "0pt", "0em") and len(k) == 2:
+			new.append(_binomTable(k))
+			changed = True
+		elif (kt == "mo" and (k.text or "").strip() in _MINUS and i + 1 < len(kids) and i > 0
+				and _tag(kids[i - 1]) == "mo" and (kids[i - 1].text or "").strip() == ","):
+			# (2, -3)：負號連同數字包成一組（StarMath 把「, -」綁在一起，點字多 ⠼）
+			g = _el("mrow")
+			g.extend([k, kids[i + 1]])
+			new.append(g)
+			i += 2
+			changed = True
+			continue
+		else:
+			new.append(k)
+		i += 1
+	if changed:
+		for k in kids:
+			e.remove(k)
+		e.extend(new)
+
+
 def _fixTree(e):
+	_preTree(e)
 	for k in list(e):
 		_fixTree(k)
 	_groupFuncs(e)
@@ -249,6 +373,91 @@ def _fixImport(mathml):
 	return ET.tostring(root, encoding="unicode")
 
 
+def _tableKinds(mathml):
+	"""整理過的 MathML 裡每個 mtable 是不是二項式（照文件順序）"""
+	try:
+		root = ET.fromstring(mathml)
+	except ET.ParseError:
+		return []
+	return [x.get("binom") == "1" for x in root.iter("{%s}mtable" % MML_NS)]
+
+
+def _closeBrace(text, i):
+	"""text[i] 是 {，回傳對應 } 的位置"""
+	depth = 0
+	for j in range(i, len(text)):
+		if text[j] == "{":
+			depth += 1
+		elif text[j] == "}":
+			depth -= 1
+			if depth == 0:
+				return j
+	return -1
+
+
+_MATRIX_RE = re.compile(r"\b(matrix|binom|stack)\s*")
+
+
+def _binomFormula(formula, kinds):
+	"""LibreOffice 把二項式的表格匯入成 matrix{ n ## k }：照順序換成 binom {n} {k}"""
+	if not any(kinds):
+		return formula
+	out, pos, idx = [], 0, 0
+	for m in _MATRIX_RE.finditer(formula):
+		if m.start() < pos:
+			continue
+		word = m.group(1)
+		if word == "binom":
+			idx += 1  # 本來就是 binom（不會發生，保險）
+			continue
+		b = m.end()
+		if b >= len(formula) or formula[b] != "{":
+			continue
+		end = _closeBrace(formula, b)
+		if end < 0:
+			break
+		isBinom = idx < len(kinds) and kinds[idx]
+		idx += 1
+		if word != "matrix" or not isBinom:
+			continue
+		inner = formula[b + 1:end]
+		parts = [x.strip() for x in inner.split("##")]
+		if len(parts) != 2 or "#" in inner.replace("##", ""):
+			continue
+		out.append(formula[pos:m.start()])
+		out.append("binom {%s} {%s}" % tuple(parts))
+		pos = end + 1
+	out.append(formula[pos:])
+	# latex2mathml 的 \binom 括號是一般的 ( )，LibreOffice 畫得很小：改成跟著變大的 left( right)
+	return _BINOM_PAREN_RE.sub(r"left( \1 right)", "".join(out))
+
+
+_SYSTEM_RE = re.compile(r"left lbrace matrix\s*\{")
+
+
+def _alignSystems(formula):
+	"""聯立方程式（left lbrace matrix{ … } right none）每一列靠左，跟 Word 一樣（LibreOffice 預設置中）"""
+	out, pos = [], 0
+	for m in _SYSTEM_RE.finditer(formula):
+		if m.start() < pos:
+			continue
+		b = m.end() - 1
+		end = _closeBrace(formula, b)
+		if end < 0 or not formula[end + 1:].lstrip().startswith("right none"):
+			continue
+		rows = [r.strip() for r in formula[b + 1:end].split("##")]
+		if any("#" in r for r in rows):
+			continue  # 不只一欄，不是聯立方程式
+		out.append(formula[pos:b + 1])
+		out.append(" " + " ## ".join("alignl " + r for r in rows) + " ")
+		pos = end
+	out.append(formula[pos:])
+	return "".join(out)
+
+
+_BINOM_PAREN_RE = re.compile(r"\(\s*(binom \{[^{}]*\} \{[^{}]*\})\s*\)")
+
+
 def _fixFormula(mathml, formula):
 	"""MathML 裡的 ≅ 依順序對回 StarMath 的 simeq，換成字元 ≅（MathCAT 念、點字都對）"""
 	kinds = ["\u2245" if m.group(0).lower() in ("\u2245", "&#x2245;") or m.group(0).lower().endswith("2245;") else "\u2243"
@@ -267,6 +476,7 @@ def toStarMath(sm, desktop, mathml):
 	"""MathML → StarMath：用 LibreOffice 自己的 MathML 匯入（開一份隱藏的數學文件）"""
 	src = mathml
 	mathml = _fixImport(mathml)
+	kinds = _tableKinds(mathml)
 	fd, path = tempfile.mkstemp(suffix=".mml", prefix="nemethWord")
 	os.close(fd)
 	try:
@@ -277,7 +487,7 @@ def toStarMath(sm, desktop, mathml):
 		if m is None:
 			raise Fail("import", "LibreOffice 讀不進 MathML")
 		try:
-			return _fixFormula(src, m.Formula)
+			return _alignSystems(_binomFormula(_fixFormula(src, m.Formula), kinds))
 		finally:
 			m.close(True)
 	finally:
@@ -352,7 +562,7 @@ def findObject(doc, obj):
 
 def result(sm, doc, o, model):
 	formula = model.Formula
-	return {"ok": True, "name": o.getName(), "formula": formula, "mathml": exportMathMl(sm, model),
+	return {"ok": True, "name": o.getName(), "formula": formula, "mathml": binomForRead(exportMathMl(sm, model)),
 		"brl": storedNemeth(doc, formula)}
 
 
