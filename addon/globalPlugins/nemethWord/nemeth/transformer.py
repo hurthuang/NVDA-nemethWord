@@ -41,7 +41,7 @@ class Nemeth2TexTransformer(Transformer):
 
 	@staticmethod
 	def _scriptBase(items):
-		"""上下標的底是 \overrightarrow{…}、\overleftrightarrow{…}（向量、射線、直線）時改寫成 \overset：
+		r"""上下標的底是 \overrightarrow{…}、\overleftrightarrow{…}（向量、射線、直線）時改寫成 \overset：
 		Word 會把 groupChr 後面接的 ^、_ 做成放在正上方、正下方（跟 \overbrace 一樣），
 		向量的平方 ⠐⠁⠣⠫⠕⠻⠘⠆ 變成 a 上面疊 → 和 2（12-15 這台 Microsoft 365 實測）"""
 		base = items[0].strip()

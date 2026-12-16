@@ -27,7 +27,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import multiline, selftest, updater, wordMath
+from . import libreoffice, multiline, selftest, updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -504,7 +504,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		app = getattr(focus, "appModule", None)
 		return focus if app and app.appName == "winword" else None
 
-	@script(description="在 Word 裡輸入 Nemeth 數學式", gesture="kb:NVDA+alt+w")
+	def _inLibreOffice(self):
+		focus = api.getFocusObject()
+		return focus if libreoffice.inWriter(focus) else None
+
+	@script(description="在 Word 或 LibreOffice Writer 裡輸入 Nemeth 數學式", gesture="kb:NVDA+alt+w")
 	def script_inputNemeth(self, gesture):
 		log.info("nemethWord: NVDA+Alt+W %s" % (list(getattr(gesture, "normalizedIdentifiers", ())),))
 		# 輸入框已經開著（焦點可能在輸入框裡，不在 Word）：叫回前面就好
@@ -514,7 +518,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		focus = self._inWord()
 		if not focus:
-			ui.message("只能在 Word 文件裡使用")
+			lo = self._inLibreOffice()
+			if lo:
+				if getattr(self, "_loReading", False):
+					return
+				self._inputLibreOffice(lo)
+				return
+			ui.message("只能在 Word 或 LibreOffice Writer 文件裡使用")
 			return
 		try:
 			app = wordMath.getWordApp(focus)
@@ -577,16 +587,134 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gui.mainFrame.prePopup()
 		self._dlg.Show()
 
-	def _afterWordFocus(self, func, tries=0, onTimeout=None):
-		# 等焦點回到 Word 再做，不然 Word 的焦點報讀會蓋掉我們念的；
-		# 3 秒還沒回到 Word：有 onTimeout 就改做它（不要插到不知道哪裡去）
-		if self._inWord():
+	def _afterWordFocus(self, func, tries=0, onTimeout=None, back=None):
+		# 等焦點回到 Word（back：LibreOffice）再做，不然焦點報讀會蓋掉我們念的；
+		# 3 秒還沒回去：有 onTimeout 就改做它（不要插到不知道哪裡去）
+		back = back or self._inWord
+		if back():
 			wx.CallLater(250, func)
 		elif tries >= 30:
-			log.info("nemethWord: Word not back in focus")
+			log.info("nemethWord: document not back in focus")
 			wx.CallLater(250, onTimeout or func)
 		else:
-			wx.CallLater(100, self._afterWordFocus, func, tries + 1, onTimeout)
+			wx.CallLater(100, self._afterWordFocus, func, tries + 1, onTimeout, back)
+
+	# ── LibreOffice Writer：插入、修改（平常讀數學式交給 libreofficeMath 附加元件）──
+	def _inputLibreOffice(self, focus):
+		pid = focus.processID
+		docName = libreoffice.documentName(focus)
+		try:
+			obj = libreoffice.formulaAtCaret(focus)
+		except Exception:
+			log.exception("nemethWord: LibreOffice caret")
+			obj = None
+		if not obj:
+			self._openLibreOffice(focus, pid, docName, None)
+			return
+		# 游標在物件上（或緊接在右邊）：先在背景讀出來，是數學式就修改
+		self._loReading = True
+
+		def got(out, err):
+			self._loReading = False
+			if isinstance(err, libreoffice.NotFormula):
+				self._openLibreOffice(focus, pid, docName, None)
+				return
+			if err:
+				ui.message("讀不到游標所在的數學式：" + err)
+				return
+			try:
+				edit = self._prepareEditLibreOffice(out)
+			except Exception:
+				log.exception("nemethWord: LibreOffice prepare edit")
+				ui.message("讀不到游標所在的數學式")
+				return
+			self._openLibreOffice(focus, pid, docName, edit)
+
+		libreoffice.request(pid, {"cmd": "read", "doc": docName, "obj": obj}, got)
+
+	def _prepareEditLibreOffice(self, out):
+		"""同 _prepareEdit：學生自己打的（存在文件的自訂屬性）優先，沒有就用 MathCAT 轉"""
+		brl = out.get("brl")
+		source = "stored"
+		if brl:
+			brl = brl.replace("\r\n", "\n").replace("\r", "\n")
+		else:
+			brl = wordMath.mathcatNemeth(out["mathml"]).replace(" ", BLANK).strip(BLANK)
+			brl = multiline.fromMathcat(brl)
+			source = "mathcat"
+		try:
+			self._toLatex(brl)
+			ok = True
+		except Exception as e:
+			log.info("nemethWord: edit text not parseable %r: %s" % (brl, e))
+			ok = False
+		return {"name": out["name"], "brl": brl, "source": source, "ok": ok}
+
+	def _openLibreOffice(self, focus, pid, docName, edit):
+		if self._dlg:
+			self._dlg._bringToFront(0)
+			return
+		log.info("nemethWord: open dialog (LibreOffice %r, pid %s, edit %s)" % (
+			docName, pid, edit and (edit["name"], edit["source"], edit["brl"])))
+		if edit:
+			title = "修改 Nemeth 數學式"
+			if edit["source"] == "mathcat":
+				title += "（從數學式轉回的點字，寫法可能跟原本打的不同）"
+			if not edit["ok"]:
+				title += "（裡面有讀不懂的地方，請檢查）"
+			self._dlg = NemethDialog(gui.mainFrame, title=title, initial=edit["brl"],
+				action="換掉原本的數學式", check=self._checkNemeth)
+		else:
+			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
+		dlg = self._dlg
+		verb = "修改" if edit else "插入"
+
+		def done(res):
+			if self._dlg is not dlg:  # NVDA 結束時 terminate 已經收過
+				return
+			self._dlg = None
+			gui.mainFrame.postPopup()
+			brl = dlg.result if res == wx.ID_OK else None
+			dlg._sixd.resume()
+			dlg.Destroy()
+			log.info("nemethWord: dialog closed res=%s brl=%r" % (res, brl))
+			if not brl:
+				return
+			if edit and brl == "\n".join(l.strip(BLANK) for l in edit["brl"].replace(" ", BLANK).split("\n")).strip("\n"):
+				self._afterWordFocus(lambda: ui.message("沒有改"), back=self._inLibreOffice)
+				return
+			self._afterWordFocus(lambda: self._insertLibreOffice(pid, docName, brl, edit),
+				onTimeout=lambda: ui.message("LibreOffice 沒有回到前面，沒有" + verb), back=self._inLibreOffice)
+
+		dlg.onDone = done
+		self._dlg.returnHwnd = ctypes.windll.user32.GetAncestor(focus.windowHandle, 2)  # GA_ROOT
+		self._dlg._sixd.pause()
+		gui.mainFrame.prePopup()
+		self._dlg.Show()
+
+	def _insertLibreOffice(self, pid, docName, brl, edit=None):
+		verb = "修改" if edit else "插入"
+		latex = self._parseOrSay(brl, verb)
+		if latex is None:
+			return
+		if libreoffice.documentName(api.getFocusObject()) != docName:
+			ui.message("現在不是原本那份文件，沒有" + verb)
+			return
+
+		def finished(out, err):
+			if isinstance(err, libreoffice.NotFormula):
+				ui.message("找不到原本的數學式，沒有修改")
+				return
+			if err:
+				ui.message("沒有%s：%s" % (verb, err))
+				return
+			log.info("nemethWord: LibreOffice %s %s -> %s -> %s (%s)" % (verb, brl, latex, out["formula"], out["name"]))
+			self._presentMathMl(out["mathml"], prefix="已" + verb)
+
+		req = {"cmd": "insert", "doc": docName, "brl": brl}
+		if edit:
+			req.update(cmd="replace", obj={"name": edit["name"]})
+		libreoffice.request(pid, req, finished, latex=latex)
 
 	def _insertIfSameDoc(self, app, docName, brl, edit):
 		# 學生在輸入框開著時切到另一份文件：不要插到那份去
@@ -638,14 +766,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				return ("看不懂第 %d 方，游標在那一方前面" % col, col, 1)
 			return ("看不懂這個式子，可能少了結束記號，游標在最後面", None, None)
 
-	def _convertAndInsert(self, app, brl, edit=None):
-		verb = "修改" if edit else "插入"
+	def _parseOrSay(self, brl, verb):
+		"""Nemeth → LaTeX；看不懂時念出原因、回傳 None"""
 		try:
-			latex = self._toLatex(brl)
+			return self._toLatex(brl)
 		except multiline.SystemError_ as e:
 			log.info("nemethWord: system parse failed %r: %s" % (brl, e))
 			ui.message("%s，沒有%s" % (e, verb))
-			return
 		except Exception as e:
 			log.info("nemethWord: parse failed %r: %s" % (brl, e))
 			col = getattr(e, "column", None)
@@ -653,6 +780,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				ui.message("看不懂第 %d 方，沒有%s" % (col, verb))
 			else:
 				ui.message("看不懂這個式子（可能少了結束記號），沒有%s" % verb)
+		return None
+
+	def _convertAndInsert(self, app, brl, edit=None):
+		verb = "修改" if edit else "插入"
+		latex = self._parseOrSay(brl, verb)
+		if latex is None:
 			return
 		try:
 			om, built = wordMath.insertLatex(app, latex, replace=edit["om"] if edit else None)
@@ -685,6 +818,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: omml->mathml")
 			ui.message((prefix + "，" if prefix else "") + "但念不出來")
 			return None
+		return self._presentMathMl(mml, prefix)
+
+	def _presentMathMl(self, mml, prefix=None):
 		log.debug("nemethWord mathml: %s" % mml)
 		seq = []
 		if prefix:
