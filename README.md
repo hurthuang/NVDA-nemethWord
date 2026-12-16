@@ -1,6 +1,6 @@
 # nemethWord：在 Word 用 Nemeth 點字寫數學式（測試版）
 
-給視障學生在 Word 作答用的 NVDA 附加元件。學生用點字打 Nemeth 數學式，附加元件把它變成 Word 原生的數學式；老師直接看到一般的數學式，不用懂點字。
+給視障學生在 Word 作答用的 NVDA 附加元件。學生用點字打 Nemeth 數學式，附加元件把它變成 Word 原生的數學式；老師直接看到一般的數學式，不用懂點字。LibreOffice Writer 也可以用（見「LibreOffice Writer」一節）。
 
 > 這是測試版（beta）。只在少數電腦上試過，請先存檔再用；遇到問題歡迎回報。
 
@@ -8,6 +8,7 @@
 
 - NVDA：目前只在 NVDA 2026.3 測過。念出與點字用 NVDA 內建的 MathCAT。
 - Word：Microsoft 365 的 Word，或 Word 2021 以後的版本（桌面版；方程式要能用 LaTeX 輸入）。Word 2019 以前不能用，按 NVDA+Alt+W 會提醒。目前在 Microsoft 365 與 Office 2024 試過。
+- 或 LibreOffice Writer（用 LibreOffice 內附的 Python，要跟 NVDA 一樣是 Python 3.13；目前在 LibreOffice 26 試過）。
 
 ## 安裝
 
@@ -19,7 +20,7 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 
 | 按鍵 | 功能 |
 |---|---|
-| NVDA+Alt+W | 打開輸入框，輸入 Nemeth 數學式；游標在數學式上時是修改那個數學式 |
+| NVDA+Alt+W | 打開輸入框，輸入 Nemeth 數學式；游標在數學式上時是修改那個數學式（Word、LibreOffice Writer） |
 | NVDA+Alt+Shift+W | 念出游標所在的數學式；按兩下進入數學式瀏覽 |
 | NVDA+Alt+M | 在 Word 裡，游標在數學式上時進入數學式互動（不在數學式上時照 NVDA 原本的功能） |
 
@@ -60,6 +61,15 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 - 別的方式做的數學式，用 MathCAT 轉成 Nemeth 填入；寫法可能跟手打的不同，標題會提醒。
 
 按 Enter 整個換掉原本的數學式，Ctrl+Z 一次就能復原。要在數學式後面接著插新的，先打一個空格再按 NVDA+Alt+W。
+
+## LibreOffice Writer
+
+在 Writer 文件裡按 NVDA+Alt+W，跟 Word 一樣打 Nemeth、按 Enter，數學式插在游標處（LibreOffice 的數學物件，看得到的人直接看到一般的數學式），一個 Ctrl+Z 就能拿掉。
+
+- 修改：游標在數學式上、或緊接在數學式右邊時按 NVDA+Alt+W。用這個附加元件打的會填回原本的點字（記在文件的自訂屬性裡，跟著 .odt 存檔）；別的方式做的用 MathCAT 轉回。
+- 平常讀 Writer 裡的數學式（游標經過時念出、點字、NVDA+Alt+M）要另外裝 [LibreOffice 數學式朗讀（libreofficeMath）](https://github.com/hurthuang/NVDA-libreofficeMath)；沒裝的話 NVDA 只念「物件」。插入、修改後念出的數學式不需要它。
+- 附加元件用 LibreOffice 內附的 Python 把數學式交給 LibreOffice（NVDA 本身連不上 LibreOffice）。LibreOffice 或 NVDA 改版後兩邊的 Python 版本不同時，插入會失敗並念出提示，請回報。
+- 目前只支援 Writer。
 
 ## 跟其他附加元件一起用
 
