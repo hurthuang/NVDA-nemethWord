@@ -458,7 +458,8 @@ _POSITIONAL = ("mfrac", "msup", "msub", "msubsup", "mover", "munder", "munderove
 _OPEN = "([{\u27e8\u230a\u2308"
 _CLOSE = ")]}\u27e9\u230b\u2309"
 _PAIRS = dict(zip(_OPEN, _CLOSE))
-_NOT_SEP = set(_OPEN + _CLOSE) | set("\u221e\u2205\u2061\u2062\u2063\u2032\u2033!%\u00b0\u2211\u220f\u222b\u222c\u222e\u22c3\u22c2\u2210")
+# ∠、△、⊙ 這類放在前面的幾何記號不是運算符號（跟後面的東西同一組，∠90° 後面才有空方）
+_NOT_SEP = set(_OPEN + _CLOSE) | set("\u2220\u2221\u2222\u25b3\u2299\u25a1\u25fb\u25b1\u221e\u2205\u2061\u2062\u2063\u2032\u2033!%\u00b0\u2211\u220f\u222b\u222c\u222e\u22c3\u22c2\u2210")
 
 
 def _moText(k):
