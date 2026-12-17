@@ -48,6 +48,11 @@ class Nemeth2LaTeXTranslator:
 		self.normalizer = LevelNormalizer(data["symbol"])
 
 	def translate(self, data):
+		# 等號、小於、大於打在最前面（推導的下一行「= 3x+1」，2026-12-17 使用者回報）：
+		# 前面沒空方，⠨⠅ 會讀成 κ、⠨⠂ 讀成 .1。前面補一個空方（結果會 strip 掉）。
+		# 後面又接關係符號的不補（⠨⠅⠀⠨⠅⠀⠼⠆ 是 κ = 2）；後面沒東西的（單獨一個 κ）也不補
+		if re.match(r"(?:⠨⠅|⠐⠅|⠨⠂)⠀(?!⠨⠅|⠐⠅|⠨⠂|⠌|⠈⠱|⠀|$)", data):
+			data = "⠀" + data
 		# 開頭的英文字母指示符 ⠰（MathCAT 單獨一個字母會加，例如 ⠰⠠⠁）拿掉；
 		# 但後面接數字時是左下標（原子序 ⠰⠔⠆⠘⠆⠒⠦⠐⠠⠥ = ²³⁸₉₂U），要留著（2026-12-12 使用者回報）
 		if data.startswith("⠰"):
