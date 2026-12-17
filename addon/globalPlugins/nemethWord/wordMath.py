@@ -109,6 +109,7 @@ def _record(app, replace, build):
 			sel.SetRange(start, start)
 		start = sel.Range.Start
 		om = build(start)
+		_alignLeft(om)
 		end = om.Range.End
 		sel.SetRange(end, end)
 		# 游標停在數學式尾端時還在數學區裡（接著打的字會變成數學式），
@@ -118,6 +119,16 @@ def _record(app, replace, build):
 	finally:
 		undo.EndCustomRecord()
 	return om, built, start
+
+
+def _alignLeft(om):
+	"""單獨一段的數學式（獨立數學式）Word 預設置中，改成靠左，跟後面接了文字（行內）時一樣
+	（2026-12-17 使用者要求）。只改這一個；OMML 多 <m:jc m:val="left"/>，MathML 不變（存的 Nemeth 對得上）"""
+	try:
+		if om.Type == 0:  # wdOMathDisplay
+			om.Justification = 3  # wdOMathJcLeft
+	except Exception:
+		log.exception("nemethWord: align math left")
 
 
 def _build(app, latex, raw=False):
