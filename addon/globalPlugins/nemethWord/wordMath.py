@@ -6,6 +6,7 @@
 import hashlib
 import os
 import re
+import sys
 import unicodedata
 
 import comtypes.client
@@ -90,8 +91,7 @@ def insertLatex(app, latex, replace=None):
 			return om, built
 		# Word 不認得（Office 2024，2026-12-14 使用者回報）：撤掉重做
 		app.ActiveDocument.Undo(1)
-		if replace is not None:
-			replace = _mathAt(app.ActiveDocument, start)
+		replace = _replaceAgain(app.ActiveDocument, start, replace)
 		app.Selection.SetRange(start, start)
 	return _insertGeo(app, latex, replace, bad)
 
@@ -388,8 +388,7 @@ def _insertGeo(app, latex, replace, bad):
 		log.info("nemethWord: placeholder %r -> %s" % (latex, _mathXml(xml)[:4000]), exc_info=True)
 		fixed = None
 	doc.Undo(1)
-	if replace is not None:
-		replace = _mathAt(doc, start)
+	replace = _replaceAgain(doc, start, replace)
 	app.Selection.SetRange(start, start)
 	if fixed is None:
 		om, built, start = _record(app, replace, lambda start: _build(app, orig))
@@ -422,6 +421,90 @@ def _mathAt(doc, start):
 		if om.Range.Start <= start < om.Range.End:
 			return om
 	return doc.Range(start, start + 1).OMaths.Item(1)
+
+
+def _replaceAgain(doc, start, replace):
+	"""撤掉重做之後，要換掉的東西（數學式或 MathType 物件）回到 start，重新找一次"""
+	if replace is None:
+		return None
+	if isinstance(replace, MathTypeObject):
+		shape = _mathTypeAt(doc, start)
+		if shape is None:
+			raise ValueError("找不到原本的 MathType 算式")
+		return MathTypeObject(shape)
+	return _mathAt(doc, start)
+
+
+# ── MathType 算式（OLE 物件）：讀出來交給「MathType 數學式朗讀」附加元件，改好換成 Word 數學式 ──
+# MathType 物件在文件裡是一個 EMBED 欄位（InlineShape.Range 包含整個欄位，約 26 個字元位置），
+# 游標只會停在欄位前面或後面（2026-12-17 實測 .doc、.docx）
+
+class MathTypeObject:
+	"""包一個 MathType 的 InlineShape，跟 OMath 一樣有 Range（_record 換掉時用）"""
+
+	def __init__(self, shape):
+		self.shape = shape
+
+	@property
+	def Range(self):
+		return self.shape.Range
+
+
+class NoMathTypeReader(Exception):
+	pass
+
+
+def _isMathType(shape):
+	try:
+		return str(shape.OLEFormat.ProgID).startswith("Equation.DSMT")
+	except Exception:
+		return False
+
+
+def _mathTypeAt(doc, pos, after=False):
+	"""pos 所在的 MathType 物件；after：也算緊接在左邊的（游標在物件右邊）"""
+	shapes = doc.Range(pos, pos).Paragraphs.Item(1).Range.InlineShapes
+	left = None
+	for i in range(1, shapes.Count + 1):
+		s = shapes.Item(i)
+		r = s.Range
+		if r.Start > pos:
+			break
+		if r.Start <= pos < r.End and _isMathType(s):
+			return s
+		if after and r.End == pos and _isMathType(s):
+			left = s
+	return left
+
+
+def mathTypeAtCaret(app):
+	"""游標所在（或緊接在右邊）的 MathType 物件，沒有就 None"""
+	sel = app.Selection
+	if sel.InlineShapes.Count:
+		s = sel.InlineShapes.Item(1)
+		return MathTypeObject(s) if _isMathType(s) else None
+	s = _mathTypeAt(app.ActiveDocument, sel.Start, after=True)
+	return MathTypeObject(s) if s is not None else None
+
+
+def mathTypeMathMl(obj):
+	"""MathType 物件的 MathML：用「MathType 數學式朗讀」附加元件（它換掉 NVDA 的 mathType 模組）"""
+	mod = sys.modules.get("mathType")
+	if not getattr(mod, "mathTypeReader", False):
+		raise NoMathTypeReader()
+	mml = mod.getMathMl(obj.shape.OLEFormat)
+	if not mml:
+		raise ValueError("讀不到 MathType 算式")
+	return mml
+
+
+def isOldFormat(doc):
+	"""Word 97-2003（.doc）或相容模式：Word 數學式一放進去，WordOpenXML 裡就是圖片（equationxml 屬性），
+	讀不回 OMML，存檔再開也不是數學式（2026-12-17 實測 .doc）"""
+	try:
+		return doc.CompatibilityMode < 12  # wdWord2007
+	except Exception:
+		return False
 
 
 def _closing(xml, pos, tag):

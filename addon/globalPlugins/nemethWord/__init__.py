@@ -535,12 +535,24 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if not wordMath.hasLatexInput(app):
 			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
 			return
+		# .doc 舊格式、相容模式：Word 數學式一放進去就當成圖片（讀不回來，存檔後也不是數學式）
+		if wordMath.isOldFormat(app.ActiveDocument):
+			ui.message("這份是 Word 97-2003 舊格式（或相容模式），放不進 Word 數學式，請先另存成 .docx 再用")
+			return
 		# 游標在數學式上（含緊接在右邊）：修改這個數學式；要在數學式後面再插一個，先打空格
 		edit = None
 		try:
 			om = wordMath.mathAtCaret(app)
 			if om:
 				edit = self._prepareEdit(app, om)
+			else:
+				# MathType 算式：讀出來改，改好換成 Word 數學式（2026-12-17 使用者定）
+				mt = wordMath.mathTypeAtCaret(app)
+				if mt:
+					edit = self._prepareEditMathType(mt)
+		except wordMath.NoMathTypeReader:
+			ui.message("要先安裝「MathType 數學式朗讀」附加元件，才能修改 MathType 算式")
+			return
 		except Exception:
 			log.exception("nemethWord: prepare edit")
 			ui.message("讀不到游標所在的數學式")
@@ -548,7 +560,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		log.info("nemethWord: open dialog (doc %s, caret %s, edit %s)" % (
 			app.ActiveDocument.Name, app.Selection.Start, edit and (edit["source"], edit["brl"])))
 		if edit:
-			title = "修改 Nemeth 數學式"
+			if edit["source"] == "mathtype":
+				title = "修改 MathType 算式（從 MathType 轉回的點字，改好會換成 Word 數學式）"
+			else:
+				title = "修改 Nemeth 數學式"
 			if edit["source"] == "mathcat":
 				title += "（從 Word 數學式轉回的點字，寫法可能跟原本打的不同）"
 			if not edit["ok"]:
@@ -751,6 +766,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			ok = False
 		return {"om": om, "key": key, "brl": brl, "source": source, "ok": ok}
 
+	def _prepareEditMathType(self, mt):
+		"""MathType 算式：MathML（MathType 數學式朗讀附加元件）→ MathCAT 的 Nemeth"""
+		mml = wordMath.mathTypeMathMl(mt)
+		brl = wordMath.mathcatNemeth(mml).replace(" ", BLANK).strip(BLANK)
+		brl = multiline.fromMathcat(brl)
+		try:
+			self._toLatex(brl)
+			ok = True
+		except Exception as e:
+			log.info("nemethWord: MathType edit text not parseable %r: %s" % (brl, e))
+			ok = False
+		return {"om": mt, "key": None, "brl": brl, "source": "mathtype", "ok": ok}
+
 	def _checkNemeth(self, brl):
 		"""None（讀得懂）或 (說明, 第幾方或 None, 第幾列或 None)"""
 		try:
@@ -805,7 +833,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if mml:
 			try:
 				doc = app.ActiveDocument
-				if edit:
+				if edit and edit["key"]:
 					wordMath.dropNemeth(doc, edit["key"])
 				wordMath.storeNemeth(doc, wordMath.mathKey(mml), brl)
 			except Exception:
@@ -868,7 +896,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			ui.message("讀不到 Word")
 			return
 		if not om:
-			ui.message("游標不在數學式上")
+			self._readMathType(app)
 			return
 		if getLastScriptRepeatCount() >= 1 and mathPres.interactionProvider:
 			try:
@@ -878,3 +906,27 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				ui.message("沒辦法瀏覽這個數學式")
 			return
 		self._present(app, om)
+
+	def _readMathType(self, app):
+		"""NVDA+Alt+Shift+W 在 MathType 算式上：念出來，按兩下瀏覽"""
+		try:
+			mt = wordMath.mathTypeAtCaret(app)
+			mml = wordMath.mathTypeMathMl(mt) if mt else None
+		except wordMath.NoMathTypeReader:
+			ui.message("這是 MathType 算式，要安裝「MathType 數學式朗讀」附加元件才念得出來")
+			return
+		except Exception:
+			log.exception("nemethWord: read MathType")
+			ui.message("讀不到這個 MathType 算式")
+			return
+		if not mml:
+			ui.message("游標不在數學式上")
+			return
+		if getLastScriptRepeatCount() >= 1 and mathPres.interactionProvider:
+			try:
+				mathPres.interactionProvider.interactWithMathMl(mml)
+			except Exception:
+				log.exception("nemethWord: interact")
+				ui.message("沒辦法瀏覽這個數學式")
+			return
+		self._presentMathMl(mml)
