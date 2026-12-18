@@ -163,6 +163,19 @@ def _run(pid, request):
 	return out
 
 
+def documentFile(pid, docName):
+	"""文件的檔案路徑（回報問題附上文件用）：{"path": 路徑或 None（還沒存檔）, "title", "modified"}"""
+	out = _run(pid, {"cmd": "url", "doc": docName})
+	url = out.get("url") or ""
+	path = None
+	if url.startswith("file:"):
+		from urllib.parse import urlparse
+		from urllib.request import url2pathname
+
+		path = url2pathname(urlparse(url).path)
+	return {"path": path, "title": out.get("title") or docName, "modified": out.get("modified")}
+
+
 class NotFormula(Exception):
 	"""游標旁的物件不是數學式（圖片、圖表），或找不到"""
 

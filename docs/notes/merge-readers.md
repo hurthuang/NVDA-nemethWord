@@ -140,3 +140,8 @@ zip（雲端硬碟 視覺障礙輔助科技筆記本\Nemeth\nemethWord）由那�
 - `_applySettings` 的 log 加 LibreOffice 那一項。
 - 不用改：念法「對數 2 為底」是那台 MathCAT 設定；射線轉回 ⠫⠕ 是規則書寫法；LibreOffice 開關關掉時念 U+FFFC 是 NVDA 內建行為。
 - 這台實測（12-18）：LibreOffice 數學式前、緊接在後按 NVDA+Alt+Shift+W 都念對；快速按兩下原本第二下被背景讀取擋掉，改成讀完直接進瀏覽（`_loInteract`），實測進得去、Esc 回文件；Word 修改 MathType 念「已修改 x 右箭頭 log 底 3 x」；用假的念法結果確認 U+2061 拿掉。
+
+### 2026-12-18 加「回報問題」（給試用的人，beta10 一起發）
+- `report.py`：NVDA 選單 → 工具「Nemeth 數學式：回報問題」（也有不預設快速鍵的指令）。寫幾句說明、可勾附上目前的文件（預設不附；Word 用 ActiveDocument、LibreOffice 用 lo_helper 新 cmd `url`），在桌面產生「Nemeth數學式回報-月日-時分.zip」並把檔案放進剪貼簿（CF_HDROP，LINE／Email 直接貼）。
+- 內容：回報.txt（版本：附加元件、NVDA、Windows、Word 檔案版本＋ClickToRun 產品別、LibreOffice 版本與內附 Python、點字顯示器與點字表、數學提供者、[math] 設定、執行中的附加元件）；nvda.log／nvda-old.log 只留 nemethWord 與數學相關、WARNING 以上、啟動資訊，不留 DEBUG／IO（IO 會記念出來的話）。
+- 這台實測：Word（附上 1,005,056 bytes 跟原檔相同）、LibreOffice（附上 .odt）、沒有文件時核取方塊停用；剪貼簿有檔案格式。測試時用 AttachThreadInput 切視窗後 NVDA 焦點要過一下才跟上，要先確認焦點再按。

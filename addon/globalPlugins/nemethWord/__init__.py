@@ -30,7 +30,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import libreoffice, multiline, selftest, settings, updater, wordMath
+from . import libreoffice, multiline, report, selftest, settings, updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -414,6 +414,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onSelfTest, self._testItem)
 		except Exception:
 			log.exception("nemethWord: tools menu")
+		self._reportItem = None
+		try:
+			tools = gui.mainFrame.sysTrayIcon.toolsMenu
+			self._reportItem = tools.Append(wx.ID_ANY, report.TITLE)
+			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onReport, self._reportItem)
+		except Exception:
+			log.exception("nemethWord: report menu")
 		# 朗讀（原本的 MathType 數學式朗讀、LibreOffice 數學式朗讀）：各自包好，一個出錯不影響其他
 		try:
 			settings.register()
@@ -463,12 +470,44 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				dlg.Destroy()
 			except Exception:
 				log.exception("nemethWord: close dialog on terminate")
-		if self._testItem:
-			try:
-				gui.mainFrame.sysTrayIcon.toolsMenu.Remove(self._testItem)
-			except (AttributeError, RuntimeError):
-				pass
+		for item in (self._testItem, self._reportItem):
+			if item:
+				try:
+					gui.mainFrame.sysTrayIcon.toolsMenu.Remove(item)
+				except (AttributeError, RuntimeError):
+					pass
 		super().terminate()
+
+	# ── 回報問題 ──
+	def _onReport(self, evt):
+		# 選單關掉、焦點回到原本的視窗（Word、LibreOffice）再看文件；1.5 秒還在 NVDA 自己就照現在的
+		def wait(tries=0):
+			app = getattr(api.getFocusObject(), "appModule", None)
+			if app and app.appName == "nvda" and tries < 15:
+				wx.CallLater(100, wait, tries + 1)
+				return
+			self._startReport()
+
+		wx.CallLater(300, wait)
+
+	@script(description="回報 Nemeth 數學式的問題（在桌面產生回報檔）")
+	def script_report(self, gesture):
+		self._startReport()
+
+	def _startReport(self):
+		focus = api.getFocusObject()
+		app = getattr(focus, "appModule", None)
+		info = {"where": app.appName if app else "?"}
+		try:
+			if self._inWord():
+				info["doc"], info["docLabel"] = report.wordDocument(wordMath.getWordApp(focus))
+			elif self._inLibreOffice():
+				name = libreoffice.documentName(focus)
+				info["lo"] = (focus.processID, name)
+				info["docLabel"] = name
+		except Exception:
+			log.exception("nemethWord: report document")
+		wx.CallAfter(report.run, info)
 
 	def _onSelfTest(self, evt):
 		# 選單關掉、焦點回到 Word 才開始；3 秒沒回到 Word 就說要先切到 Word

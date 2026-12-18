@@ -9,6 +9,7 @@
 #   {"cmd": "insert", "doc": …, "mathml": "<math>…</math>", "brl": 學生打的 Nemeth}  插在游標處
 #   {"cmd": "read", "doc": …, "obj": {"name": 無障礙名稱, "desc": 無障礙說明}}       讀游標所在的數學式
 #   {"cmd": "replace", "doc": …, "obj": {…}, "mathml": …, "brl": …}                  換掉那個數學式的內容
+#   {"cmd": "url", "doc": …}  文件的 URL、標題、有沒有改過（回報問題附上文件用），輸出 {"ok", "url", "title", "modified"}
 #   {"cmd": "list", "known": [[文件標題, 物件名稱, 公式], …]}  所有文件的內嵌物件（appModules/soffice.py 朗讀用），
 #     輸出 {"docs": …}（見 listDocs），沒有 ok
 # 物件有標題時，LibreOffice 給 NVDA 的名稱是標題、說明是 Description：名稱找不到就用（標題, 說明）找
@@ -983,6 +984,8 @@ def run(req):
 		return listDocs(sm, desktop, {tuple(k) for k in req.get("known", [])})
 	doc = findDoc(desktop, req.get("doc"))
 	cmd = req.get("cmd", "insert")
+	if cmd == "url":
+		return {"ok": True, "url": doc.getURL(), "title": doc.Title, "modified": bool(doc.isModified())}
 	if cmd == "read":
 		o = findObject(doc, req["obj"])
 		if str(o.CLSID).upper() != MATH_CLSID:

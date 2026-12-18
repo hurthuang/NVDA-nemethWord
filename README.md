@@ -113,10 +113,15 @@ NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
 
 ## 回報問題
 
-不同版本的 Word 認得的 LaTeX 指令不一樣（例：Office 2024 不認得射線、弧、循環小數用的指令，附加元件會自動改用別的做法）。數學式插入後留成一串「\\overset…」這類文字時：
+遇到問題時，在 NVDA 選單 → 工具 →「Nemeth 數學式：回報問題」（也可以在 NVDA 的「輸入手勢」裡，「Nemeth 數學式」類別下自己設快速鍵）：
 
-1. 在 Word 文件裡打開 NVDA 選單 → 工具 →「Nemeth 數學式：檢查 Word 支援的數學指令」。會開一份新文件，把附加元件用到的指令一個一個試過，幾秒後自動關掉，念出 Word 不認得幾個。
-2. 到 [Issues](https://github.com/hurthuang/NVDA-nemethWord/issues) 回報，附上 NVDA 記錄檔（NVDA 選單 → 工具 → 檢視記錄檔），詳細結果在裡面。
+1. 寫一兩句剛剛做了什麼、哪裡不對（可以不寫）。
+2. 要的話勾「附上目前的文件」。預設不附，文件裡可能有個資或考卷。文件要先存過檔才能附。
+3. 按確定，桌面會出現「Nemeth數學式回報-月日-時分.zip」，也已經複製起來，直接在 LINE 或 Email 貼上傳給老師或作者就好。
+
+回報檔裡有：附加元件、NVDA、Windows、Word、LibreOffice 的版本，數學相關設定，NVDA 記錄檔裡跟 Nemeth 數學式有關的部分和錯誤訊息（不是整份記錄檔，念過的其他內容不會放進去）。也可以到 [Issues](https://github.com/hurthuang/NVDA-nemethWord/issues) 回報，附上這個檔案。
+
+數學式插入後留成一串「\\overset…」這類文字時（不同版本的 Word 認得的 LaTeX 指令不一樣），可以先在 Word 文件裡執行 NVDA 選單 → 工具 →「Nemeth 數學式：檢查 Word 支援的數學指令」，再回報，結果會一起放進回報檔。
 
 ## 已知限制
 
@@ -145,3 +150,5 @@ Nemeth Math (nemethWord) is an NVDA add-on for blind students writing math in Mi
 - **Read LibreOffice Writer formulas** (speech, braille, NVDA+Alt+M), which NVDA otherwise announces only as "object".
 
 The two readers were the separate add-ons "LibreOffice Math Reader" (libreofficeMath) and "MathType Reader"; remove them after installing this one (the add-on offers to do it). Each reader can be turned off under NVDA Settings → "Nemeth 數學式". The interface is in Traditional Chinese.
+
+To report a problem: NVDA menu → Tools → "Nemeth 數學式：回報問題". It saves a zip on the desktop (versions, settings and the nemethWord-related part of the NVDA log; the current document only if you tick the box) and copies it to the clipboard.
