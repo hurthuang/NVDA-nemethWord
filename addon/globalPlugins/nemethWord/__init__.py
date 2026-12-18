@@ -409,6 +409,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		# NVDA 選單 → 工具：回報問題。「檢查 Word 支援的數學指令」12-18 從選單拿掉（一般人用不到、會開新文件），
 		# 改成輸入手勢裡沒有預設快速鍵的指令；平常用到時記下的結果會寫進回報檔
 		self._reportItem = None
+		# 點字顯示器的點字鍵：點字輸入法助手（BrlIMEHelper）也把 bk:dots 綁在顯示器的手勢表上，
+		# NVDA 問全域附加元件的順序（runningPlugins 是 set）每次開機都可能不同，
+		# 它排前面時點字鍵會被它拿走、再經過點字輸入表變成怪字。
+		# 在找指令之前就先收：輸入框有焦點時不管排序都由我們收點位
+		self._decide = getattr(inputCore, "decide_executeGesture", None)
+		if self._decide is not None:
+			self._decide.register(self._decideGesture)
 		try:
 			tools = gui.mainFrame.sysTrayIcon.toolsMenu
 			self._reportItem = tools.Append(wx.ID_ANY, report.TITLE)
@@ -446,6 +453,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: old add-ons")
 
 	def terminate(self):
+		if self._decide is not None:
+			try:
+				self._decide.unregister(self._decideGesture)
+			except Exception:
+				log.exception("nemethWord: unregister decide_executeGesture")
 		try:
 			from . import mathtype
 
@@ -556,15 +568,40 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if _MATH_GESTURE in ids and self._inWord():
 			log.info("nemethWord: take over %s" % (list(ids),))
 			return self._interactOrCore
-		dlg = self._dlg
-		if dlg and isinstance(gesture, BrailleInputGesture) and dlg.hasFocus():
-			dots = getattr(gesture, "dots", 0) or 0
-			space = getattr(gesture, "space", False)
-			if not space and dots and not dots & 0xC0:
-				return lambda g: dlg.insertCell(chr(0x2800 | dots))
-			if space and not dots:
-				return lambda g: dlg.insertCell(BLANK)
+		cell = self._cellFor(gesture)
+		if cell:
+			dlg = self._dlg
+			return lambda g: dlg.insertCell(cell)
 		return super().getScript(gesture)
+
+	def _cellFor(self, gesture):
+		"""輸入框有焦點、按的是單純的點字鍵（或空白鍵）時，傳回要放進去的點字；否則 None。"""
+		dlg = self._dlg
+		if not dlg or not isinstance(gesture, BrailleInputGesture):
+			return None
+		try:
+			if not dlg.hasFocus():
+				return None
+		except RuntimeError:  # 視窗已經銷毀
+			return None
+		dots = getattr(gesture, "dots", 0) or 0
+		space = getattr(gesture, "space", False)
+		if not space and dots and not dots & 0xC0:
+			return chr(0x2800 | dots)
+		if space and not dots:
+			return BLANK
+		return None
+
+	def _decideGesture(self, gesture=None, **kwargs):
+		try:
+			cell = self._cellFor(gesture)
+			if not cell:
+				return True
+			self._dlg.insertCell(cell)
+		except Exception:
+			log.exception("nemethWord: braille key")
+			return True
+		return False  # 已經收了，NVDA 不再找別的指令
 
 	def event_typedCharacter(self, obj, nextHandler, ch=None):
 		# 輸入框裡我們自己念點位，不要 NVDA 再念 f、d、s
