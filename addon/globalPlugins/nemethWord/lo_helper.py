@@ -1,4 +1,4 @@
-# nemethWord：LibreOffice Writer 插入數學式的輔助程序
+# nemethWord：LibreOffice Writer 插入、修改、朗讀數學式的輔助程序
 #
 # 用 LibreOffice 內附的 Python 執行，sys.path 加上 NVDA 的 library.zip 借用 comtypes（兩邊都是 Python 3.13）。
 # NVDA 本身連不上 LibreOffice 的 COM（NVDA 有 UIAccess 權限，Windows 不讓它接到使用者開的 LibreOffice，
@@ -9,6 +9,8 @@
 #   {"cmd": "insert", "doc": …, "mathml": "<math>…</math>", "brl": 學生打的 Nemeth}  插在游標處
 #   {"cmd": "read", "doc": …, "obj": {"name": 無障礙名稱, "desc": 無障礙說明}}       讀游標所在的數學式
 #   {"cmd": "replace", "doc": …, "obj": {…}, "mathml": …, "brl": …}                  換掉那個數學式的內容
+#   {"cmd": "list", "known": [[文件標題, 物件名稱, 公式], …]}  所有文件的內嵌物件（appModules/soffice.py 朗讀用），
+#     輸出 {"docs": …}（見 listDocs），沒有 ok
 # 物件有標題時，LibreOffice 給 NVDA 的名稱是標題、說明是 Description：名稱找不到就用（標題, 說明）找
 # stdout（一行 JSON，非 ASCII 用 \u 跳脫）：
 #   {"ok": true, "name": 物件名稱, "formula": StarMath, "mathml": LibreOffice 匯出的 MathML, "brl": 存著的 Nemeth 或 null}
@@ -44,7 +46,7 @@ MATH_CLSID = "078B7ABA-54FC-457F-8551-6147E776A997"
 MATHML_FILTER = "MathML XML (Math)"
 
 
-# ---- 讀數學式：binom（nemethWord lo_helper.py 與 libreofficeMath helper/lo_helper.py 同一段，改時一起改）----
+# ---- 讀數學式：binom 等（2026-12-17 libreofficeMath 併進來後只有這一份）----
 _ANNOT_RE = re.compile(r"<annotation\b[^>]*>(.*?)</annotation>", re.S)
 _TABLE_WORD_RE = re.compile(r"\b(binom|matrix|stack)\b")
 _XML_DECL_RE = re.compile(r"<\?xml[^>]*\?>\s*")
@@ -941,10 +943,44 @@ def result(sm, doc, o, model):
 		"brl": storedNemeth(doc, formula)}
 
 
+def listDocs(sm, desktop, known):
+	"""所有文字文件裡的內嵌物件（朗讀用，原本是 libreofficeMath 的 helper）：
+	{"docs": {文件標題: {物件名稱: {"math", "formula", "known", "mathml", "title", "desc"}}}}
+	known 是 {(文件標題, 物件名稱, 公式)}：轉過 MathML 的不再轉"""
+	docs = {}
+	comps = desktop.getComponents().createEnumeration()
+	while comps.hasMoreElements():
+		doc = comps.nextElement()
+		try:
+			title = doc.Title
+			objs = doc.getEmbeddedObjects()
+		except Exception:
+			continue  # 不是文字文件（起始中心、試算表…）
+		out = {}
+		for name in objs.getElementNames():
+			o = objs.getByName(name)
+			isMath = str(o.CLSID).upper() == MATH_CLSID
+			model = o.getEmbeddedObject() if isMath else None
+			formula = model.Formula if isMath else ""
+			isKnown = isMath and (title, name, formula) in known
+			out[name] = {
+				"math": isMath,
+				"formula": formula,
+				"known": isKnown,
+				"mathml": forRead(exportMathMl(sm, model)) if isMath and not isKnown else "",
+				"title": o.Title or "",
+				"desc": o.Description or "",
+			}
+		docs[title] = out
+	return {"docs": docs}
+
+
 def run(req):
 	comtypes.CoInitialize()
 	sm = comtypes.client.CreateObject("com.sun.star.ServiceManager", dynamic=True)
 	desktop = sm.createInstance("com.sun.star.frame.Desktop")
+	if req.get("cmd") == "list":
+		return listDocs(sm, desktop, {tuple(k) for k in req.get("known", [])})
 	doc = findDoc(desktop, req.get("doc"))
 	cmd = req.get("cmd", "insert")
 	if cmd == "read":

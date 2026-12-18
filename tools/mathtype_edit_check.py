@@ -1,10 +1,10 @@
 # 修改 MathType 算式整條路測試（不開 NVDA，用隱藏的 Word）：
-#   找游標所在的 MathType 物件 → MathType 數學式朗讀附加元件讀成 MathML → MathCAT 的 Nemeth
+#   找游標所在的 MathType 物件 → mathtype/ 讀成 MathML → MathCAT 的 Nemeth
 #   → LaTeX → 換成 Word 數學式 → 再轉回 Nemeth 跟原本比 → Ctrl+Z（Undo 1）後 MathType 物件回來、文字不變
 #
 # 用法：
 #   python mathtype_edit_check.py <輸出資料夾> <Word 檔> [<Word 檔> ...]
-#     [--addon 附加元件 globalPlugins\nemethWord 資料夾] [--reader mathTypeReader 的 globalPlugins\mathTypeReader 資料夾]
+#     [--addon 附加元件 globalPlugins\nemethWord 資料夾]
 #     [--pylib comtypes 所在資料夾] [--every N（每 N 個 MathType 算式試一個，預設 10）]
 # Word 檔會先複製到輸出資料夾再開，原檔不動。輸出：<輸出資料夾>\mathtype-edit.txt
 #
@@ -26,8 +26,6 @@ ap.add_argument("outDir")
 ap.add_argument("files", nargs="+")
 ap.add_argument("--addon", default=os.path.join(
 	os.environ["APPDATA"], "nvda", "addons", "nemethWord", "globalPlugins", "nemethWord"))
-ap.add_argument("--reader", default=os.path.join(
-	os.environ["APPDATA"], "nvda", "addons", "mathTypeReader", "globalPlugins", "mathTypeReader"))
 ap.add_argument("--pylib")
 ap.add_argument("--every", type=int, default=10)
 args = ap.parse_args()
@@ -55,7 +53,7 @@ def _load(name, path, package=False):
 
 wm = _load("wordMath", args.addon)
 ml = _load("multiline", args.addon)
-reader = _load("mathTypeReader", args.reader, package=True)
+reader = _load("mathtype", os.path.join(args.addon, "mathtype"), package=True)
 sys.modules["mathType"] = reader._module()
 sys.path.insert(0, os.path.join(args.addon, "lib"))
 sys.path.insert(0, args.addon)

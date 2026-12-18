@@ -1,6 +1,13 @@
-# nemethWord：在 Word 用 Nemeth 點字寫數學式（測試版）
+# Nemeth 數學式（nemethWord）：在 Word、LibreOffice 用 Nemeth 點字寫數學式、讀數學式（測試版）
 
 給視障學生在 Word 作答用的 NVDA 附加元件。學生用點字打 Nemeth 數學式，附加元件把它變成 Word 原生的數學式；老師直接看到一般的數學式，不用懂點字。LibreOffice Writer 也可以用（見「LibreOffice Writer」一節）。
+
+另外讓 NVDA 讀得到兩種原本讀不到的數學式（語音、點字、NVDA+Alt+M 瀏覽，用 NVDA 內建的 MathCAT）：
+
+- **Word 裡的 MathType 算式**：NVDA 2026 改成 64 位元後，MathType 算式整個被跳過。這個附加元件自己讀算式的資料，不用裝 MathType。見「MathType 算式」一節。
+- **LibreOffice Writer 的數學式**：NVDA 本來只念「物件」。
+
+> 這兩個朗讀功能原本是另外兩個附加元件「LibreOffice 數學式朗讀」「MathType 數學式朗讀」，2026-12 併進來。裝了這一版之後請移除舊的，見「從 LibreOffice 數學式朗讀換過來」。
 
 > 這是測試版（beta）。只在少數電腦上試過，請先存檔再用；遇到問題歡迎回報。
 
@@ -24,7 +31,9 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 | NVDA+Alt+Shift+W | 念出游標所在的數學式；按兩下進入數學式瀏覽 |
 | NVDA+Alt+M | 在 Word 裡，游標在數學式上時進入數學式互動（不在數學式上時照 NVDA 原本的功能） |
 
-快速鍵可以在 NVDA 的「輸入手勢」裡修改（類別「Nemeth 數學式輸入」）。
+快速鍵可以在 NVDA 的「輸入手勢」裡修改（類別「Nemeth 數學式」）。
+
+讀數學式不用按快速鍵：游標經過數學式時 NVDA 會念出、點字顯示器顯示 Nemeth（照 NVDA 的數學點字設定）。
 
 ## 怎麼打
 
@@ -62,18 +71,41 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 
 按 Enter 整個換掉原本的數學式，Ctrl+Z 一次就能復原。要在數學式後面接著插新的，先打一個空格再按 NVDA+Alt+W。
 
+## MathType 算式
+
+Word 文件裡用 MathType 做的算式，NVDA 會照一般數學式念出、顯示點字，NVDA+Alt+M 可以瀏覽。不用裝 MathType；Word 的 UI Automation 設定（NVDA 設定 → 進階）是預設或「只在必要時」都可以。
+
+- **修改**：游標在 MathType 算式上（或緊接在它右邊）按 NVDA+Alt+W，輸入框會填好用 MathCAT 轉回的點字，標題會提醒「改好會換成 Word 數學式」。按 Enter 後原本的 MathType 物件換成 Word 數學式（MathType 的格式寫不回去）；Ctrl+Z 一次就換回原本的 MathType 算式。
+- **.doc 舊格式**：Word 數學式不能放進 Word 97-2003 格式（.doc）或「相容模式」的文件（Word 一放進去就當成圖片，存檔後也不是數學式），這時按 NVDA+Alt+W 會提醒先另存成 .docx。另存時如果標題列還顯示「相容模式」，到「檔案 → 資訊 → 轉換」轉換一次。
+- 只讀不改的話，.doc 也可以讀。
+- MathType 算式在 Word 裡被改過後，最晚 30 秒內念新的內容。
+- 文字方塊、註腳、頁首頁尾裡的 MathType 算式還沒處理。
+
 ## LibreOffice Writer
 
 在 Writer 文件裡按 NVDA+Alt+W，跟 Word 一樣打 Nemeth、按 Enter，數學式插在游標處（LibreOffice 的數學物件，看得到的人直接看到一般的數學式），一個 Ctrl+Z 就能拿掉。
 
 - 修改：游標在數學式上、或緊接在數學式右邊時按 NVDA+Alt+W。用這個附加元件打的會填回原本的點字（記在文件的自訂屬性裡，跟著 .odt 存檔）；別的方式做的用 MathCAT 轉回。
-- 平常讀 Writer 裡的數學式（游標經過時念出、點字、NVDA+Alt+M）要另外裝 [LibreOffice 數學式朗讀（libreofficeMath）](https://github.com/hurthuang/NVDA-libreofficeMath)；沒裝的話 NVDA 只念「物件」。插入、修改後念出的數學式不需要它。
-- 附加元件用 LibreOffice 內附的 Python 把數學式交給 LibreOffice（NVDA 本身連不上 LibreOffice）。LibreOffice 或 NVDA 改版後兩邊的 Python 版本不同時，插入會失敗並念出提示，請回報。
+- 平常讀 Writer 裡的數學式：游標經過時念出、點字顯示 Nemeth、NVDA+Alt+M 瀏覽（原本要另外裝 LibreOffice 數學式朗讀，現在內建）。
+- 附加元件用 LibreOffice 內附的 Python 跟 LibreOffice 交換數學式（NVDA 本身連不上 LibreOffice）。LibreOffice 或 NVDA 改版後兩邊的 Python 版本不同時，插入、讀取會失敗並念出提示，請回報。
 - 目前只支援 Writer。
+
+## 設定
+
+NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
+
+- 讀 Word 裡的 MathType 算式（預設開）：關掉後 MathType 算式照 NVDA 原本的樣子（跳過）；仍然可以用 NVDA+Alt+W 修改。
+- 讀 LibreOffice Writer 的數學式（預設開）：關掉後照 NVDA 原本的樣子（念「物件」），重新開啟文件後生效。
+
+其中一個出問題時可以只關掉那一個，其他功能照常。
+
+## 從 LibreOffice 數學式朗讀換過來
+
+「LibreOffice 數學式朗讀（libreofficeMath）」「MathType 數學式朗讀（mathTypeReader）」已經併進這個附加元件。裝了這一版後，NVDA 啟動時如果發現舊的還在，會問要不要移除（兩個一起裝，LibreOffice 的朗讀只有一個會生效）。選「是」後重新啟動 NVDA 就好；也可以自己到「附加元件管理員」移除。
 
 ## 跟其他附加元件一起用
 
-- **Access8Math**：念出、點字、互動用 NVDA 設定裡選的數學提供者；裝了 Access8Math 就由它念。
+- **Access8Math**：念出、點字、互動用 NVDA 設定裡選的數學提供者；裝了 Access8Math 就由它念（MathType、LibreOffice 的數學式也是）。
 - **豪點輸入法**：輸入框開著時會暫停豪點，關掉輸入框後豪點照原本的模式繼續。舊版豪點沒有暫停功能，會暫時把它關掉、關掉輸入框後再開回來；認不得的版本只會提醒先關掉豪點。
 - **點字輸入法助手**：輸入框開著時會暫停它的鍵盤六點輸入（組到一半的注音會清掉），關掉輸入框後恢復。
 - **PC Keyboard Braille Input**：可以直接在輸入框裡打。
@@ -102,3 +134,14 @@ nemethWord 依 GNU General Public License version 2 授權，全文見 `addon/CO
 
 - Nemeth 轉 LaTeX 的解析器（`addon/globalPlugins/nemethWord/nemeth`）修改自 [Access8Math](https://github.com/tsengwoody/Access8Math)（Tseng Woody，GPL v2），改了什麼見該資料夾的 README.md。
 - [lark](https://github.com/lark-parser/lark) 1.3.1（Erez Shinan，MIT），授權見 `addon/globalPlugins/nemethWord/lib/lark/LICENSE`。
+- MathType 的資料格式（MTEF）照 Design Science 公開的 MTEF 規格自己讀，沒有用 MathType 的程式。
+
+## English
+
+Nemeth Math (nemethWord) is an NVDA add-on for blind students writing math in Microsoft Word and LibreOffice Writer:
+
+- **Write**: press NVDA+Alt+W, type Nemeth braille (braille display keys or F D S J K L), press Enter; it becomes a native Word equation or LibreOffice formula. With the caret on an equation, NVDA+Alt+W edits it.
+- **Read MathType equations in Word**: NVDA 2026 is 64-bit and can no longer load MathType's 32-bit library, so MathType equations were skipped. This add-on reads the equation data itself (no MathType needed) and hands MathML to NVDA's MathCAT for speech, braille and NVDA+Alt+M navigation. NVDA+Alt+W on a MathType equation replaces it with a Word equation (Ctrl+Z restores it). Word equations cannot be inserted in .doc / compatibility-mode documents; save as .docx first.
+- **Read LibreOffice Writer formulas** (speech, braille, NVDA+Alt+M), which NVDA otherwise announces only as "object".
+
+The two readers were the separate add-ons "LibreOffice Math Reader" (libreofficeMath) and "MathType Reader"; remove them after installing this one (the add-on offers to do it). Each reader can be turned off under NVDA Settings → "Nemeth 數學式". The interface is in Traditional Chinese.

@@ -435,7 +435,7 @@ def _replaceAgain(doc, start, replace):
 	return _mathAt(doc, start)
 
 
-# ── MathType 算式（OLE 物件）：讀出來交給「MathType 數學式朗讀」附加元件，改好換成 Word 數學式 ──
+# ── MathType 算式（OLE 物件）：讀成 MathML（mathtype/），改好換成 Word 數學式 ──
 # MathType 物件在文件裡是一個 EMBED 欄位（InlineShape.Range 包含整個欄位，約 26 個字元位置），
 # 游標只會停在欄位前面或後面（2026-12-17 實測 .doc、.docx）
 
@@ -448,10 +448,6 @@ class MathTypeObject:
 	@property
 	def Range(self):
 		return self.shape.Range
-
-
-class NoMathTypeReader(Exception):
-	pass
 
 
 def _isMathType(shape):
@@ -488,11 +484,12 @@ def mathTypeAtCaret(app):
 
 
 def mathTypeMathMl(obj):
-	"""MathType 物件的 MathML：用「MathType 數學式朗讀」附加元件（它換掉 NVDA 的 mathType 模組）"""
-	mod = sys.modules.get("mathType")
-	if not getattr(mod, "mathTypeReader", False):
-		raise NoMathTypeReader()
-	mml = mod.getMathMl(obj.shape.OLEFormat)
+	"""MathType 物件的 MathML（mathtype/ 的轉換器；設定裡關掉「讀 MathType 算式」也能改）"""
+	try:
+		from .mathtype import getMathMl
+	except ImportError:  # 離線測試直接載入 wordMath.py：用測試換上的 mathType 模組
+		getMathMl = sys.modules["mathType"].getMathMl
+	mml = getMathMl(obj.shape.OLEFormat)
 	if not mml:
 		raise ValueError("讀不到 MathType 算式")
 	return mml

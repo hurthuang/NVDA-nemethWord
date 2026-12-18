@@ -1,9 +1,12 @@
-# Nemeth 數學式輸入（原型）
+# Nemeth 數學式：Word、LibreOffice Writer 的 Nemeth 輸入與數學式朗讀
 # NVDA+Alt+W：在 Word 裡開輸入框，用點字顯示器的點字鍵或一般鍵盤的六點鍵（F D S J K L）
 #   打 Nemeth，Enter 轉成 LaTeX 交給 Word 變成數學式，插入後用 MathCAT 念出來。
 #   游標在數學式上（含緊接在右邊）時改成修改：填入原本打的 Nemeth（存在文件變數），
 #   沒有就用 MathCAT 轉；Enter 整個換掉（一個復原步驟）。
 # NVDA+Alt+Shift+W：念出游標所在的數學式；按兩下進入 MathCAT 瀏覽。
+# MathType 算式：NVDA+Alt+W 讀出來改，改好換成 Word 數學式。
+# 朗讀（2026-12-17 併進來，設定裡可以分開關）：Word 裡的 MathType 算式（mathtype/）、
+#   LibreOffice Writer 的數學式（appModules/soffice.py＋lo_helper.py）。
 #
 # Copyright (C) 2026 hurt
 # This file is covered by the GNU General Public License version 2.
@@ -27,7 +30,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import libreoffice, multiline, selftest, updater, wordMath
+from . import libreoffice, multiline, selftest, settings, updater, wordMath
 
 try:
 	from braille.input.gesture import BrailleInputGesture
@@ -38,9 +41,10 @@ _LIB = os.path.join(os.path.dirname(__file__), "lib")
 if _LIB not in sys.path:
 	sys.path.insert(0, _LIB)
 
-CATEGORY = "Nemeth 數學式輸入"
+CATEGORY = "Nemeth 數學式"
 _MATH_GESTURE = inputCore.normalizeGestureIdentifier("kb:NVDA+alt+m")
 BLANK = "⠀"
+_INVISIBLE_RE = re.compile("[\u2061-\u2064]")  # 函數套用、隱形乘號、隱形逗號、隱形加號
 # 六點鍵：F D S J K L = 1 2 3 4 5 6
 SIX_KEYS = {ord("F"): 0x01, ord("D"): 0x02, ord("S"): 0x04, ord("J"): 0x08, ord("K"): 0x10, ord("L"): 0x20}
 
@@ -410,8 +414,45 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onSelfTest, self._testItem)
 		except Exception:
 			log.exception("nemethWord: tools menu")
+		# 朗讀（原本的 MathType 數學式朗讀、LibreOffice 數學式朗讀）：各自包好，一個出錯不影響其他
+		try:
+			settings.register()
+			settings.onChanged = self._applySettings
+		except Exception:
+			log.exception("nemethWord: settings")
+		self._applySettings()
+		wx.CallLater(4000, self._askRemoveOld)
+
+	def _applySettings(self):
+		"""讀 MathType 算式：照設定換上或拿掉（舊的 MathType 數學式朗讀還在時讓它做，不要兩個一起換）"""
+		try:
+			from . import mathtype
+
+			old = any(a.name == "mathTypeReader" for a in settings.oldAddons())
+			if settings.get("readMathType") and not old:
+				mathtype.install()
+			else:
+				mathtype.uninstall()
+			log.info("nemethWord: MathType reading %s, LibreOffice reading %s" % (
+				mathtype.installed(), settings.get("readLibreOffice")))
+		except Exception:
+			log.exception("nemethWord: MathType reading")
+
+	def _askRemoveOld(self):
+		try:
+			settings.askRemoveOld()
+		except Exception:
+			log.exception("nemethWord: old add-ons")
 
 	def terminate(self):
+		try:
+			from . import mathtype
+
+			mathtype.uninstall()
+			settings.onChanged = None
+			settings.unregister()
+		except Exception:
+			log.exception("nemethWord: terminate readers")
 		# 輸入框還開著（NVDA 結束或重新載入附加元件）：照關閉的流程收，
 		# prePopup 要配 postPopup；豪點的暫停在視窗銷毀時恢復
 		dlg, self._dlg = self._dlg, None
@@ -550,9 +591,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				mt = wordMath.mathTypeAtCaret(app)
 				if mt:
 					edit = self._prepareEditMathType(mt)
-		except wordMath.NoMathTypeReader:
-			ui.message("要先安裝「MathType 數學式朗讀」附加元件，才能修改 MathType 算式")
-			return
 		except Exception:
 			log.exception("nemethWord: prepare edit")
 			ui.message("讀不到游標所在的數學式")
@@ -855,7 +893,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			seq.append(prefix)
 		if mathPres.speechProvider:
 			try:
-				seq.extend(mathPres.speechProvider.getSpeechForMathMl(mml))
+				# MathCAT 有些設定會把函數套用（U+2061）這類看不見的運算符號留在字串裡（12-18 另一台：
+				# 「對數 3 為底 ⁡ x」），語音合成可能念出來：拿掉
+				seq.extend(
+					_INVISIBLE_RE.sub("", x) if isinstance(x, str) else x
+					for x in mathPres.speechProvider.getSpeechForMathMl(mml))
 			except Exception:
 				log.exception("nemethWord: speech")
 		speech.speak(seq)
@@ -886,7 +928,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def script_readMath(self, gesture):
 		focus = self._inWord()
 		if not focus:
-			ui.message("只能在 Word 文件裡使用")
+			lo = self._inLibreOffice()
+			if lo:
+				self._readLibreOffice(lo)
+				return
+			ui.message("只能在 Word 或 LibreOffice Writer 文件裡使用")
 			return
 		try:
 			app = wordMath.getWordApp(focus)
@@ -907,14 +953,51 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		self._present(app, om)
 
+	def _readLibreOffice(self, focus):
+		"""NVDA+Alt+Shift+W 在 LibreOffice Writer：念出游標所在（或緊接在左邊）的數學式，按兩下瀏覽"""
+		interact = getLastScriptRepeatCount() >= 1
+		if getattr(self, "_loReading", False):
+			# 第一下還在背景讀（約 1 秒）就按了第二下：讀完直接進瀏覽
+			if interact:
+				self._loInteract = True
+			return
+		self._loInteract = interact
+		try:
+			obj = libreoffice.formulaAtCaret(focus)
+		except Exception:
+			log.exception("nemethWord: LibreOffice caret")
+			obj = None
+		if not obj:
+			ui.message("游標不在數學式上")
+			return
+		self._loReading = True
+
+		def got(out, err):
+			self._loReading = False
+			if isinstance(err, libreoffice.NotFormula):
+				ui.message("游標不在數學式上")
+				return
+			if err:
+				ui.message("讀不到游標所在的數學式：" + err)
+				return
+			mml = out["mathml"]
+			if self._loInteract and mathPres.interactionProvider:
+				try:
+					mathPres.interactionProvider.interactWithMathMl(mml)
+				except Exception:
+					log.exception("nemethWord: interact")
+					ui.message("沒辦法瀏覽這個數學式")
+				return
+			self._presentMathMl(mml)
+
+		libreoffice.request(focus.processID, {
+			"cmd": "read", "doc": libreoffice.documentName(focus), "obj": obj}, got)
+
 	def _readMathType(self, app):
 		"""NVDA+Alt+Shift+W 在 MathType 算式上：念出來，按兩下瀏覽"""
 		try:
 			mt = wordMath.mathTypeAtCaret(app)
 			mml = wordMath.mathTypeMathMl(mt) if mt else None
-		except wordMath.NoMathTypeReader:
-			ui.message("這是 MathType 算式，要安裝「MathType 數學式朗讀」附加元件才念得出來")
-			return
 		except Exception:
 			log.exception("nemethWord: read MathType")
 			ui.message("讀不到這個 MathType 算式")
