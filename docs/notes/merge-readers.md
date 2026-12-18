@@ -148,3 +148,4 @@ zip（雲端硬碟 視覺障礙輔助科技筆記本\Nemeth\nemethWord）由那�
 
 ### 2026-12-18 版本改成 0.2.0-beta1
 - 使用者定：改動大（MathType、LibreOffice 朗讀、設定頁、回報問題、改名），版本從 0.1.0-beta10 改成 0.2.0-beta1；試用沒問題後發 0.2.0 正式版並送商店（商店只收純數字）。updater.parseVersion：0.1.0-beta9 < 0.2.0-beta1 < 0.2.0，舊版會收到更新提示。上面結果裡寫 beta10 的地方指的就是這一版。
+- 12-18 使用者定：工具選單拿掉「檢查 Word 支援的數學指令」，改成輸入手勢裡沒有預設快速鍵的指令（script_selfTest）；回報.txt 加「[Word 數學指令]」：wordMath._support（平常用到時記下的）＋selftest.lastResult（做過完整檢查的話）。這台實測：選單只剩回報問題、指令在「Nemeth 數學式」類別、完整檢查 159 個都認得（7.6 秒）、結果有進回報檔。

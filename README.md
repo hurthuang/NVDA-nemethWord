@@ -121,7 +121,7 @@ NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
 
 回報檔裡有：附加元件、NVDA、Windows、Word、LibreOffice 的版本，數學相關設定，NVDA 記錄檔裡跟 Nemeth 數學式有關的部分和錯誤訊息（不是整份記錄檔，念過的其他內容不會放進去）。也可以到 [Issues](https://github.com/hurthuang/NVDA-nemethWord/issues) 回報，附上這個檔案。
 
-數學式插入後留成一串「\\overset…」這類文字時（不同版本的 Word 認得的 LaTeX 指令不一樣），可以先在 Word 文件裡執行 NVDA 選單 → 工具 →「Nemeth 數學式：檢查 Word 支援的數學指令」，再回報，結果會一起放進回報檔。
+數學式插入後留成一串「\\overset…」這類文字時（不同版本的 Word 認得的 LaTeX 指令不一樣），直接回報就好：附加元件用到時記下的「這台 Word 認不認得這些指令」會放進回報檔。需要完整檢查時，在 NVDA 的「輸入手勢」→「Nemeth 數學式」類別，替「檢查這台 Word 認得哪些數學指令」設一個快速鍵，在 Word 文件裡按一次（會開一份新文件，幾秒後自動關掉），再回報，結果也會一起放進回報檔。
 
 ## 已知限制
 

@@ -181,6 +181,26 @@ def _name(obj):
 	return "%s.%s" % (type(obj).__module__, type(obj).__name__) if obj is not None else "沒有"
 
 
+def wordCommandsText():
+	"""這台 Word 認不認得附加元件用到的特殊 LaTeX 指令：平常插入時記下的；做過完整檢查的話附上結果"""
+	from . import selftest, wordMath
+
+	lines = ["[Word 數學指令]"]
+	support = dict(getattr(wordMath, "_support", {}) or {})
+	if support:
+		ok = sorted(c for c, v in support.items() if v)
+		bad = sorted(c for c, v in support.items() if v is False)
+		lines.append("  這次開 NVDA 後用到時記下的：認得 %s；不認得（改用備用做法）%s" % (
+			" ".join("\\" + c for c in ok) or "沒有", " ".join("\\" + c for c in bad) or "沒有"))
+	else:
+		lines.append("  這次開 NVDA 後還沒用到需要試的指令")
+	result = getattr(selftest, "lastResult", None)
+	if result:
+		lines.append("  完整檢查（輸入手勢裡的「檢查這台 Word 認得哪些數學指令」）：")
+		lines.extend("    " + l for l in result.splitlines())
+	return lines
+
+
 def versionText():
 	from . import settings
 
@@ -222,6 +242,11 @@ def versionText():
 		lines.append("執行中的附加元件：%s" % "、".join(running))
 	except Exception:
 		pass
+	lines.append("")
+	try:
+		lines.extend(wordCommandsText())
+	except Exception as e:
+		lines.append("[Word 數學指令]（讀不到：%s）" % e)
 	try:
 		lines.append("")
 		lines.append("[math]（MathCAT 設定）")

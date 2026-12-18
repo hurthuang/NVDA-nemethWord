@@ -14,6 +14,8 @@ from logHandler import log
 
 from . import wordMath
 
+lastResult = None  # 最近一次檢查的結果（回報問題寫進回報檔）
+
 # 結構（解析器會產生的寫法）
 _STRUCT = [
 	r"\frac{a}{b}", r"\dfrac{a}{b}", r"\sqrt{x}", r"\sqrt[3]{x}", r"x^{2}", r"x_{1}", r"x_{1}^{2}",
@@ -129,6 +131,8 @@ def run(app):
 	for latex, left, fb in bad:
 		lines.append("  %s → 留下 %s%s" % (latex, " ".join(left), "；" + fb if fb else ""))
 	log.info("\n".join(lines))
+	global lastResult
+	lastResult = "\n".join([time.strftime("%H:%M")] + lines)
 	names = []
 	for latex, left, fb in bad:
 		if fb == "備用做法成功":

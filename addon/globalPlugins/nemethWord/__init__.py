@@ -406,14 +406,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._translator = None
 		# 開機後在背景查一次新版本，有新版才問；延遲幾秒，不搶 NVDA 啟動
 		wx.CallLater(5000, updater.check, True)
-		# NVDA 選單 → 工具：檢查這台 Word 認得哪些 LaTeX 指令（回報問題用）
-		self._testItem = None
-		try:
-			tools = gui.mainFrame.sysTrayIcon.toolsMenu
-			self._testItem = tools.Append(wx.ID_ANY, "Nemeth 數學式：檢查 Word 支援的數學指令")
-			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onSelfTest, self._testItem)
-		except Exception:
-			log.exception("nemethWord: tools menu")
+		# NVDA 選單 → 工具：回報問題。「檢查 Word 支援的數學指令」12-18 從選單拿掉（一般人用不到、會開新文件），
+		# 改成輸入手勢裡沒有預設快速鍵的指令；平常用到時記下的結果會寫進回報檔
 		self._reportItem = None
 		try:
 			tools = gui.mainFrame.sysTrayIcon.toolsMenu
@@ -470,7 +464,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				dlg.Destroy()
 			except Exception:
 				log.exception("nemethWord: close dialog on terminate")
-		for item in (self._testItem, self._reportItem):
+		for item in (self._reportItem,):
 			if item:
 				try:
 					gui.mainFrame.sysTrayIcon.toolsMenu.Remove(item)
@@ -509,15 +503,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: report document")
 		wx.CallAfter(report.run, info)
 
-	def _onSelfTest(self, evt):
-		# 選單關掉、焦點回到 Word 才開始；3 秒沒回到 Word 就說要先切到 Word
-		self._afterWordFocus(self._selfTest,
-			onTimeout=lambda: ui.message("要在 Word 文件裡才能檢查：先切到 Word，再從 NVDA 選單的工具執行"))
+	@script(description="檢查這台 Word 認得哪些數學指令（會開一份新文件，幾秒後自動關掉；結果寫進回報檔）")
+	def script_selfTest(self, gesture):
+		self._selfTest()
 
 	def _selfTest(self):
 		focus = self._inWord()
 		if not focus:
-			ui.message("要在 Word 文件裡才能檢查：先切到 Word，再從 NVDA 選單的工具執行")
+			ui.message("要在 Word 文件裡才能檢查：先切到 Word 再按")
 			return
 		try:
 			app = wordMath.getWordApp(focus)
