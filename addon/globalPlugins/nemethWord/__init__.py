@@ -568,11 +568,44 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if _MATH_GESTURE in ids and self._inWord():
 			log.info("nemethWord: take over %s" % (list(ids),))
 			return self._interactOrCore
+		act = self._brailleAction(gesture)
+		if act:
+			return lambda g: act()
+		return super().getScript(gesture)
+
+	# 點字顯示器上的點 7、點 8（不按空白）：照鍵盤的按法送，走跟鍵盤一樣的流程
+	_BRL_KEYS = {
+		0x40: "backspace",  # 點 7：刪前一方
+		0x80: "enter",  # 點 8：送出（NVDA 的點 8＝Enter）
+		0xC0: "control+enter",  # 點 7＋8：換行（聯立方程式、矩陣的下一列）
+	}
+
+	def _brailleAction(self, gesture):
+		"""輸入框有焦點時，點字顯示器按鍵要做的事（沒有就 None）。"""
 		cell = self._cellFor(gesture)
 		if cell:
 			dlg = self._dlg
-			return lambda g: dlg.insertCell(cell)
-		return super().getScript(gesture)
+			return lambda: dlg.insertCell(cell)
+		if not self._dlgFocused(gesture) or getattr(gesture, "space", False):
+			return None
+		key = self._BRL_KEYS.get(getattr(gesture, "dots", 0) or 0)
+		if not key:
+			return None
+
+		def send():
+			from keyboardHandler import KeyboardInputGesture
+
+			KeyboardInputGesture.fromName(key).send()
+		return send
+
+	def _dlgFocused(self, gesture):
+		dlg = self._dlg
+		if not dlg or not isinstance(gesture, BrailleInputGesture):
+			return False
+		try:
+			return bool(dlg.hasFocus())
+		except RuntimeError:  # 視窗已經銷毀
+			return False
 
 	def _cellFor(self, gesture):
 		"""輸入框有焦點、按的是單純的點字鍵（或空白鍵）時，傳回要放進去的點字；否則 None。"""
@@ -594,10 +627,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _decideGesture(self, gesture=None, **kwargs):
 		try:
-			cell = self._cellFor(gesture)
-			if not cell:
+			act = self._brailleAction(gesture)
+			if not act:
 				return True
-			self._dlg.insertCell(cell)
+			act()
 		except Exception:
 			log.exception("nemethWord: braille key")
 			return True
