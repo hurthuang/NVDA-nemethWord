@@ -22,7 +22,7 @@
 4. **mathTypeReader 不公開。**
    - 本機 repo（E:\Project\NVDA-mathTypeReader，de96a15）留著當紀錄。
    - 這台已安裝的那份在合併版裝好後移除（先備份）。
-5. **先合併，再發 beta10。**
+5. **先合併，再發 0.2.0-beta1**（原訂 0.1.0-beta10）。
    - 不先單獨發 mathtype-edit：它要 mathTypeReader，而那個不公開，另一台沒辦法測。
    - main 上那 2 個沒推的 commit（95948c7 行首關係符號空方、078b0ea 數學式靠左）一起帶上。
 
@@ -82,11 +82,11 @@
   - LibreOffice：讀、插入、修改、上下移動語音點字。
   - 舊的附加元件還裝著時的提示。
   - 先備份已安裝的 nemethWord、libreofficeMath、mathTypeReader。
-- **另一台**（claude-e6：NVDA 2026.2、Office 2024、LibreOffice）：同樣的步驟，加上從 beta9 自動更新到 beta10。
+- **另一台**（claude-e6：NVDA 2026.2、Office 2024、LibreOffice）：同樣的步驟，加上從 beta9 自動更新到 0.2.0-beta1。
 
 ### 7. 發佈（每一項都要使用者同意）
 1. commit `merge-readers` → 快轉合併 main → 推送。
-2. 發 nemethWord **0.1.0-beta10** 預先發行版（先建草稿、核對 sha256 才發佈）。
+2. 發 nemethWord **0.2.0-beta1** 預先發行版（先建草稿、核對 sha256 才發佈）。
 3. 發 libreofficeMath **0.2.0**（說明已併入），然後封存 repo。
 4. 移除這台的 mathTypeReader、libreofficeMath（先備份）。
 
@@ -145,3 +145,6 @@ zip（雲端硬碟 視覺障礙輔助科技筆記本\Nemeth\nemethWord）由那�
 - `report.py`：NVDA 選單 → 工具「Nemeth 數學式：回報問題」（也有不預設快速鍵的指令）。寫幾句說明、可勾附上目前的文件（預設不附；Word 用 ActiveDocument、LibreOffice 用 lo_helper 新 cmd `url`），在桌面產生「Nemeth數學式回報-月日-時分.zip」並把檔案放進剪貼簿（CF_HDROP，LINE／Email 直接貼）。
 - 內容：回報.txt（版本：附加元件、NVDA、Windows、Word 檔案版本＋ClickToRun 產品別、LibreOffice 版本與內附 Python、點字顯示器與點字表、數學提供者、[math] 設定、執行中的附加元件）；nvda.log／nvda-old.log 只留 nemethWord 與數學相關、WARNING 以上、啟動資訊，不留 DEBUG／IO（IO 會記念出來的話）。
 - 這台實測：Word（附上 1,005,056 bytes 跟原檔相同）、LibreOffice（附上 .odt）、沒有文件時核取方塊停用；剪貼簿有檔案格式。測試時用 AttachThreadInput 切視窗後 NVDA 焦點要過一下才跟上，要先確認焦點再按。
+
+### 2026-12-18 版本改成 0.2.0-beta1
+- 使用者定：改動大（MathType、LibreOffice 朗讀、設定頁、回報問題、改名），版本從 0.1.0-beta10 改成 0.2.0-beta1；試用沒問題後發 0.2.0 正式版並送商店（商店只收純數字）。updater.parseVersion：0.1.0-beta9 < 0.2.0-beta1 < 0.2.0，舊版會收到更新提示。上面結果裡寫 beta10 的地方指的就是這一版。
