@@ -1,4 +1,5 @@
 # MTEF 記錄樹 → MathML（盡量跟 MathType 自己的 MathML 2.0 轉換結果一樣，交給 MathCAT 念、出點字）
+import re
 import unicodedata
 from xml.sax.saxutils import escape
 
@@ -409,6 +410,14 @@ class Converter:
 		upper = self.slot(subs[2]) if var & 0x20 and len(subs) > 2 and not subs[2].attrs.get("null") else None
 		if sel == tmLIM:
 			# 主體是 lim、max 這類字，下限、上限放正下方、正上方；後面的式子不在樣板裡
+			# 有人用這個樣板做向量：上方（下方）只放一個組合字元 ⃑ → 換成一般字元、當重音（MathCAT 才認得）
+			acc = {k: self.accentOf(v) for k, v in (("upper", upper), ("lower", lower)) if v}
+			if acc.get("upper") and not lower:
+				out.append(Item("<mover accent='true'>%s%s</mover>" % (body, acc["upper"]), "accent"))
+				return
+			if acc.get("lower") and not upper:
+				out.append(Item("<munder accentunder='true'>%s%s</munder>" % (body, acc["lower"]), "accent"))
+				return
 			if lower and upper:
 				out.append(Item("<munderover>%s%s%s</munderover>" % (body, lower, upper), "bigop"))
 			elif lower:
@@ -437,6 +446,13 @@ class Converter:
 		elif upper:
 			opx = "<%s>%s%s</%s>" % (("mover", opx, upper, "mover") if under else ("msup", opx, upper, "msup"))
 		out.append(Item("<mrow>%s%s</mrow>" % (opx, body), "bigop"))
+
+	def accentOf(self, xml):
+		"""只有一個組合字元（⃑、̅ 這類）的上下限 → 一般字元的 <mo>；不是就 None"""
+		m = re.fullmatch(r"<m[io][^>]*>(.)</m[io]>", xml)
+		if m and m.group(1) in COMBINING:
+			return tok("mo", COMBINING[m.group(1)], stretchy="true")
+		return None
 
 	def takeBase(self, out):
 		"""上下標的底數：前一個東西；前一個是右括號字元就找回對應的左括號"""
