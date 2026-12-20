@@ -163,6 +163,9 @@ class Converter:
 				out.append(Item(xml, "script"))
 				k += 1
 				continue
+			if it.kind == "prescript":
+				# 前後都沒有東西（同位素 ²⁴₁₂ 做成一個算式、元素符號打在外面）：空的底數
+				it = Item(it.xml.replace("{BASE}", "<mrow></mrow>", 1), "script")
 			out.append(it)
 			k += 1
 		return out
