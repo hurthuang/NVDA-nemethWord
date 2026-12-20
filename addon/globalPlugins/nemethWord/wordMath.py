@@ -12,6 +12,17 @@ import unicodedata
 import comtypes.client
 from logHandler import log
 
+try:
+	import addonHandler
+
+	addonHandler.initTranslation()
+except ImportError:  # 不在 NVDA 裡（tools 的測試）
+	def _(s):
+		return s
+
+	def pgettext(context, s):
+		return s
+
 OMML_NS = (
 	'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" '
 	'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
@@ -100,7 +111,8 @@ def _record(app, replace, build):
 	"""一個復原步驟：（換掉 replace）在游標處用 build(start) 建數學式。回傳 (OMath, 文字, 起點)"""
 	sel = app.Selection
 	undo = app.UndoRecord
-	undo.StartCustomRecord("修改數學式" if replace is not None else "插入數學式")
+	# Translators: names of the undo step in Word.
+	undo.StartCustomRecord(_("Edit equation") if replace is not None else _("Insert equation"))
 	try:
 		if replace is not None:
 			r = replace.Range
@@ -430,7 +442,7 @@ def _replaceAgain(doc, start, replace):
 	if isinstance(replace, MathTypeObject):
 		shape = _mathTypeAt(doc, start)
 		if shape is None:
-			raise ValueError("找不到原本的 MathType 算式")
+			raise ValueError("original MathType equation not found")
 		return MathTypeObject(shape)
 	return _mathAt(doc, start)
 
@@ -491,7 +503,7 @@ def mathTypeMathMl(obj):
 		getMathMl = sys.modules["mathType"].getMathMl
 	mml = getMathMl(obj.shape.OLEFormat)
 	if not mml:
-		raise ValueError("讀不到 MathType 算式")
+		raise ValueError("cannot read the MathType equation")
 	return mml
 
 
@@ -691,7 +703,7 @@ def _ommlOf(om):
 	if last and last[0] == (r.Document.FullName, start, end):
 		log.info("nemethWord: OMML from inserted XML")
 		return last[1]
-	raise ValueError("找不到數學式內容")
+	raise ValueError("equation content not found")
 
 
 # 最近一次用 _insertGeo 放進去的數學式：((文件, 開始, 結束), OMML)
@@ -703,13 +715,13 @@ def ommlToMathMl(app, om):
 	src = comtypes.client.CreateObject("MSXML2.DOMDocument.6.0", dynamic=True)
 	setattr(src, "async", False)
 	if not src.loadXML(frag):
-		raise ValueError("數學式內容讀不懂")
+		raise ValueError("equation content cannot be parsed")
 	xsl = comtypes.client.CreateObject("MSXML2.DOMDocument.6.0", dynamic=True)
 	setattr(xsl, "async", False)
 	xsl.setProperty("AllowXsltScript", True)
 	path = os.path.join(app.Path, "OMML2MML.XSL")
 	if not xsl.load(path):
-		raise ValueError("找不到 " + path)
+		raise ValueError("not found: " + path)
 	return _fixMathMl(src.transformNode(xsl))
 
 

@@ -21,6 +21,8 @@ import gui
 import ui
 from logHandler import log
 
+addonHandler.initTranslation()
+
 REPO = "hurthuang/NVDA-nemethWord"
 RELEASES_API = "https://api.github.com/repos/%s/releases?per_page=10" % REPO
 RELEASES_PAGE = "https://github.com/%s/releases" % REPO
@@ -69,7 +71,7 @@ def checkWorker(silent=False):
 	"""silent=True 是開機自動檢查：沒有新版、查不到都不念。"""
 	if _fromStore():
 		if not silent:
-			wx.CallAfter(ui.message, "nemethWord 是從 NVDA 附加元件商店安裝的，請到附加元件商店更新")
+			wx.CallAfter(ui.message, _("Nemeth Math was installed from the NVDA Add-on Store; please update it there"))
 		return
 	current = currentVersion()
 	try:
@@ -77,11 +79,11 @@ def checkWorker(silent=False):
 	except Exception as e:
 		log.info("nemethWord: update check failed: %s" % e)
 		if not silent:
-			wx.CallAfter(ui.message, "nemethWord 檢查更新失敗：%s" % e)
+			wx.CallAfter(ui.message, _("Nemeth Math: checking for updates failed: %s") % e)
 		return
 	if not data or parseVersion(data.get("tag_name")) <= parseVersion(current):
 		if not silent:
-			wx.CallAfter(ui.message, "nemethWord 已是最新版本（%s）" % current)
+			wx.CallAfter(ui.message, _("Nemeth Math is up to date (%s)") % current)
 		return
 	latest = data.get("tag_name", "").lstrip("vV")
 	assetUrl = None
@@ -95,16 +97,17 @@ def checkWorker(silent=False):
 def _prompt(latest, current, assetUrl, releaseUrl):
 	if not assetUrl:
 		ui.browseableMessage(
-			"nemethWord 有新版本：%s（目前使用：%s）\n\n下載頁面：\n%s" % (latest, current, releaseUrl),
-			"nemethWord 有新版本",
+			# Translators: new version, current version, download page.
+			_("nemethWord has a new version: %s (you have %s)\n\nDownload page:\n%s") % (latest, current, releaseUrl),
+			_("Nemeth Math has a new version"),
 		)
 		return
 	if gui.messageBox(
-		"nemethWord 有新版本 %s（目前使用：%s）。\n\n要現在下載並安裝嗎？" % (latest, current),
-		"nemethWord 有新版本",
+		_("nemethWord has a new version %s (you have %s).\n\nDownload and install it now?") % (latest, current),
+		_("Nemeth Math has a new version"),
 		wx.YES_NO | wx.ICON_QUESTION,
 	) == wx.YES:
-		ui.message("正在下載更新…")
+		ui.message(_("Downloading the update…"))
 		threading.Thread(target=_downloadWorker, args=(assetUrl,), daemon=True).start()
 
 
@@ -118,7 +121,7 @@ def _downloadWorker(assetUrl):
 			f.write(content)
 	except Exception as e:
 		log.info("nemethWord: update download failed: %s" % e)
-		wx.CallAfter(ui.message, "下載更新失敗：%s" % e)
+		wx.CallAfter(ui.message, _("Downloading the update failed: %s") % e)
 		return
 	# 交給系統開啟，走 NVDA 原本的安裝確認
 	wx.CallAfter(_openInstaller, path)
@@ -129,7 +132,7 @@ def _openInstaller(path):
 		os.startfile(path)
 	except Exception as e:
 		log.info("nemethWord: open update failed: %s" % e)
-		ui.message("打不開下載的安裝檔：%s" % path)
+		ui.message(_("Cannot open the downloaded add-on package: %s") % path)
 
 
 def check(silent=False):

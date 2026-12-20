@@ -23,6 +23,17 @@ import textInfos
 import wx
 from logHandler import log
 
+try:
+	import addonHandler
+
+	addonHandler.initTranslation()
+except ImportError:  # 不在 NVDA 裡（tools 的測試）
+	def _(s):
+		return s
+
+	def pgettext(context, s):
+		return s
+
 HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lo_helper.py")
 _XML_DECL_RE = re.compile(r"<\?xml[^>]*\?>\s*")
 # LibreOffice 把 vec、harpoon 這些寫成組合字元，MathCAT 不認得；換成一般的箭頭（同 libreofficeMath）
@@ -132,10 +143,10 @@ class Failed(Exception):
 def _run(pid, request):
 	prog = programDir(pid)
 	if not prog:
-		raise Failed("找不到 LibreOffice")
+		raise Failed(_("LibreOffice not found"))
 	python = os.path.join(prog, "python.exe")
 	if not os.path.isfile(python):
-		raise Failed("找不到 LibreOffice 內附的 Python")
+		raise Failed(_("The Python bundled with LibreOffice was not found"))
 	r = subprocess.run(
 		[python, "-I", HELPER, os.path.join(globalVars.appDir, "library.zip")],
 		input=json.dumps(request).encode("ascii"),
@@ -149,8 +160,8 @@ def _run(pid, request):
 		lo = err.strip().splitlines()[-1] if err.strip() else ""
 		nvda = "%d.%d" % sys.version_info[:2]
 		if r.returncode == 3 and lo != nvda:
-			raise Failed("LibreOffice 的 Python（%s）跟 NVDA 的（%s）版本不同" % (lo or "?", nvda))
-		raise Failed("LibreOffice 輔助程式出錯")
+			raise Failed(_("LibreOffice's Python (%s) does not match NVDA's (%s)") % (lo or "?", nvda))
+		raise Failed(_("The LibreOffice helper failed"))
 	out = json.loads(r.stdout.decode("ascii"))
 	if not out.get("ok"):
 		log.info("nemethWord: LibreOffice helper failed: %r" % out)
@@ -158,8 +169,8 @@ def _run(pid, request):
 		if err in ("notmath", "obj"):
 			raise NotFormula(err)
 		if err == "doc":
-			raise Failed("找不到原本那份文件")
-		raise Failed("LibreOffice 沒有轉成數學式")
+			raise Failed(_("The original document was not found"))
+		raise Failed(_("LibreOffice did not turn it into an equation"))
 	return out
 
 
@@ -188,6 +199,9 @@ def request(pid, req, callback, latex=None):
 		try:
 			if latex is not None:
 				req["mathml"] = latexToMathMl(latex)
+			if req.get("cmd") in ("insert", "replace"):
+				# 復原清單裡的名稱（lo_helper 在 NVDA 外面跑，沒有翻譯）
+				req["undo"] = _("Edit equation") if req["cmd"] == "replace" else _("Insert equation")
 			out = _run(pid, req)
 			out["mathml"] = fixMathMl(out["mathml"])
 			wx.CallAfter(callback, out, None)
@@ -197,6 +211,6 @@ def request(pid, req, callback, latex=None):
 			wx.CallAfter(callback, None, str(e))
 		except Exception as e:
 			log.exception("nemethWord: LibreOffice %s %r" % (req.get("cmd"), latex))
-			wx.CallAfter(callback, None, "LibreOffice 出錯（%s）" % type(e).__name__)
+			wx.CallAfter(callback, None, _("LibreOffice error (%s)") % type(e).__name__)
 
 	threading.Thread(target=work, name="nemethWord-libreoffice", daemon=True).start()

@@ -99,6 +99,8 @@ NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
 
 其中一個出問題時可以只關掉那一個，其他功能照常。
 
+介面語言跟著 NVDA 的語言：NVDA 是中文（台灣）時是中文，其他語言是英文。
+
 ## 從 LibreOffice 數學式朗讀換過來
 
 「LibreOffice 數學式朗讀（libreofficeMath）」「MathType 數學式朗讀（mathTypeReader）」已經併進這個附加元件。裝了這一版後，NVDA 啟動時如果發現舊的還在，會問要不要移除（兩個一起裝，LibreOffice 的朗讀只有一個會生效）。選「是」後重新啟動 NVDA 就好；也可以自己到「附加元件管理員」移除。
@@ -145,10 +147,18 @@ nemethWord 依 GNU General Public License version 2 授權，全文見 `addon/CO
 
 Nemeth Math (nemethWord) is an NVDA add-on for blind students writing math in Microsoft Word and LibreOffice Writer:
 
-- **Write**: press NVDA+Alt+W, type Nemeth braille (braille display keys or F D S J K L), press Enter; it becomes a native Word equation or LibreOffice formula. With the caret on an equation, NVDA+Alt+W edits it.
-- **Read MathType equations in Word**: NVDA 2026 is 64-bit and can no longer load MathType's 32-bit library, so MathType equations were skipped. This add-on reads the equation data itself (no MathType needed) and hands MathML to NVDA's MathCAT for speech, braille and NVDA+Alt+M navigation. NVDA+Alt+W on a MathType equation replaces it with a Word equation (Ctrl+Z restores it). Word equations cannot be inserted in .doc / compatibility-mode documents; save as .docx first.
+- **Write**: press NVDA+Alt+W, type Nemeth braille (with the braille keys of a braille display, or with F D S J K L on the keyboard), press Enter; it becomes a native Word equation or a LibreOffice Math object, so sighted teachers see ordinary print math. With the cursor on an equation, NVDA+Alt+W edits it. Systems of equations and matrices are typed one row per line (Ctrl+Enter; on a braille display, dots 7+8). NVDA+Alt+Shift+W speaks the equation at the cursor; press it twice to navigate.
+- **Read MathType equations in Word**: NVDA 2026 is 64-bit and can no longer load MathType's 32-bit library, so NVDA skips MathType equations. This add-on reads the equation data itself (no MathType needed) and hands MathML to NVDA's MathCAT for speech, braille and NVDA+Alt+M navigation. NVDA+Alt+W on a MathType equation replaces it with a Word equation (Ctrl+Z restores it). Word equations cannot be inserted in .doc / compatibility-mode documents; save as .docx first.
 - **Read LibreOffice Writer formulas** (speech, braille, NVDA+Alt+M), which NVDA otherwise announces only as "object".
 
-The two readers were the separate add-ons "LibreOffice Math Reader" (libreofficeMath) and "MathType Reader"; remove them after installing this one (the add-on offers to do it). Each reader can be turned off under NVDA Settings → "Nemeth 數學式". The interface is in Traditional Chinese.
+Requirements: NVDA 2026.1 or later (speech and braille use NVDA's built-in MathCAT); desktop Word 2021 or later, or Microsoft 365 (equations must accept LaTeX input), tested with Microsoft 365 and Office 2024; or LibreOffice Writer whose bundled Python matches NVDA's (3.13), tested with LibreOffice 26.
 
-To report a problem: NVDA menu → Tools → "Nemeth 數學式：回報問題". It saves a zip on the desktop (versions, settings and the nemethWord-related part of the NVDA log; the current document only if you tick the box) and copies it to the clipboard.
+The interface follows NVDA's language: Traditional Chinese when NVDA is set to Chinese (Taiwan), English otherwise. Translations are welcome (`addon/locale/<language>/LC_MESSAGES/nvda.po`; run `python tools/i18n.py` to update and compile them).
+
+Braille rules: the add-on was written for students in Taiwan, who use the Nemeth Code (BANA 2022) on its own. Nemeth embedded in UEB text (the opening and closing Nemeth indicators) is not handled, and other details may differ from US practice. Reports of such differences are very welcome, in English.
+
+The two readers were the separate add-ons "LibreOffice Math Reader" (libreofficeMath) and "MathType Reader"; remove them after installing this one (the add-on offers to do it). Each reader can be turned off under NVDA menu → Preferences → Settings → "Nemeth Math".
+
+To report a problem: NVDA menu → Tools → "Nemeth Math: report a problem". It saves a zip on the desktop (versions, settings and the nemethWord-related part of the NVDA log; the current document only if you tick the box) and copies it to the clipboard. Attach it to an [issue](https://github.com/hurthuang/NVDA-nemethWord/issues).
+
+Licensed under GPL v2. The Nemeth parser is adapted from [Access8Math](https://github.com/tsengwoody/Access8Math) by Tseng Woody.

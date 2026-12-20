@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 
+import addonHandler
 import api
 import braille
 import config
@@ -32,6 +33,8 @@ import queueHandler
 import textInfos
 import ui
 from logHandler import log
+
+addonHandler.initTranslation()
 
 MATH_CLSID = "078B7ABA-54FC-457F-8551-6147E776A997"
 HELPER = os.path.join(
@@ -153,7 +156,7 @@ class _Uno(threading.Thread):
 			return
 		python = os.path.join(prog, "python.exe")
 		if not os.path.isfile(python):
-			self._report("Nemeth 數學式：找不到 LibreOffice 內附的 Python，沒辦法讀數學式。", python)
+			self._report(_("Nemeth Math: the Python bundled with LibreOffice was not found; equations cannot be read."), python)
 			return
 		library = os.path.join(globalVars.appDir, "library.zip")
 		known = [list(k) for k in self._mml]
@@ -171,16 +174,16 @@ class _Uno(threading.Thread):
 			if r.returncode == 3 and lo != nvda:
 				# helper 載入 NVDA 的 comtypes 失敗，而且兩邊的 Python 版本不一樣
 				self._report(
-					"Nemeth 數學式：LibreOffice 的 Python（{lo}）跟 NVDA 的（{nvda}）版本不同，沒辦法讀數學式。"
-					"請檢查這個附加元件有沒有新版。".format(lo=lo or "?", nvda=nvda),
+					_("Nemeth Math: LibreOffice's Python ({lo}) does not match NVDA's ({nvda}); equations cannot be read. "
+					"Please check for a new version of this add-on.").format(lo=lo or "?", nvda=nvda),
 					err,
 				)
 			else:
-				self._report("Nemeth 數學式：沒辦法從 LibreOffice 讀到數學式，詳細原因請看 NVDA 記錄檔。", err)
+				self._report(_("Nemeth Math: could not read equations from LibreOffice; see the NVDA log for details."), err)
 			return
 		data = json.loads(r.stdout.decode("ascii"))
 		if "docs" not in data:  # helper 出錯：{"ok": false, "error", "detail"}
-			self._report("Nemeth 數學式：沒辦法從 LibreOffice 讀到數學式，詳細原因請看 NVDA 記錄檔。", repr(data))
+			self._report(_("Nemeth Math: could not read equations from LibreOffice; see the NVDA log for details."), repr(data))
 			return
 		docs = {}
 		cache = {}

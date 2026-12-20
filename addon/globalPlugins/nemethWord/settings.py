@@ -15,6 +15,8 @@ from gui import guiHelper
 from gui.settingsDialogs import NVDASettingsDialog, SettingsPanel
 from logHandler import log
 
+addonHandler.initTranslation()
+
 SECTION = "nemethWord"
 SPEC = {
 	"readMathType": "boolean(default=True)",
@@ -23,8 +25,8 @@ SPEC = {
 
 # 已經併進來的附加元件：ID → 名稱
 OLD_ADDONS = {
-	"libreofficeMath": "LibreOffice 數學式朗讀",
-	"mathTypeReader": "MathType 數學式朗讀",
+	"libreofficeMath": _("LibreOffice Math Reader"),
+	"mathTypeReader": _("MathType Reader"),
 }
 
 onChanged = None  # GlobalPlugin 設：設定存檔後呼叫（套用 MathType 開關）
@@ -38,17 +40,18 @@ def get(key):
 
 
 class NemethSettingsPanel(SettingsPanel):
-	title = "Nemeth 數學式"
+	# Translators: the add-on's name: the title of its page in NVDA settings.
+	title = _("Nemeth Math")
 
 	def makeSettings(self, settingsSizer):
 		h = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
-		self.readMathType = h.addItem(wx.CheckBox(self, label="讀 Word 裡的 MathType 算式(&M)"))
+		self.readMathType = h.addItem(wx.CheckBox(self, label=_("Read &MathType equations in Word")))
 		self.readMathType.SetValue(get("readMathType"))
-		self.readLibreOffice = h.addItem(wx.CheckBox(self, label="讀 LibreOffice Writer 的數學式(&L)"))
+		self.readLibreOffice = h.addItem(wx.CheckBox(self, label=_("Read equations in &LibreOffice Writer")))
 		self.readLibreOffice.SetValue(get("readLibreOffice"))
 		h.addItem(wx.StaticText(self, label=(
-			"MathType 的設定立刻生效；LibreOffice 的設定在重新開啟文件後生效。"
-			"關掉後仍然可以用 NVDA+Alt+W 修改 MathType 算式。")))
+			_("The MathType setting takes effect immediately; the LibreOffice setting takes effect the next time you open the document. "
+			"With MathType reading off, NVDA+Alt+W can still edit MathType equations."))))
 
 	def onSave(self):
 		config.conf[SECTION]["readMathType"] = self.readMathType.IsChecked()
@@ -90,12 +93,14 @@ def askRemoveOld():
 	old = oldAddons()
 	if not old:
 		return
-	names = "、".join("「%s」" % OLD_ADDONS[a.name] for a in old)
+	# Translators: an add-on name in quotes.
+	names = pgettext("list", ", ").join(_("\u201c%s\u201d") % OLD_ADDONS[a.name] for a in old)
 	log.info("nemethWord: old add-ons still installed: %s" % [a.name for a in old])
 	if gui.messageBox(
-		"%s已經併進「Nemeth 數學式」，不用再另外裝。兩個一起裝可能互相干擾，"
-		"要移除舊的附加元件嗎？移除後要重新啟動 NVDA。" % names,
-		"Nemeth 數學式",
+		# Translators: %s is the names of the old add-ons.
+		_("Already included in Nemeth Math: %s. The old add-ons no longer need to be installed, and having both may cause "
+		"conflicts. Remove the old add-ons? NVDA must be restarted afterwards.") % names,
+		_("Nemeth Math"),
 		wx.YES_NO | wx.ICON_QUESTION,
 	) != wx.YES:
 		return
@@ -104,6 +109,6 @@ def askRemoveOld():
 			a.requestRemove()
 		except Exception:
 			log.exception("nemethWord: remove %s" % a.name)
-	if gui.messageBox("舊的附加元件會在重新啟動 NVDA 後移除。要現在重新啟動 NVDA 嗎？",
-		"Nemeth 數學式", wx.YES_NO | wx.ICON_QUESTION) == wx.YES:
+	if gui.messageBox(_("The old add-ons will be removed when NVDA restarts. Restart NVDA now?"),
+		_("Nemeth Math"), wx.YES_NO | wx.ICON_QUESTION) == wx.YES:
 		core.restart()

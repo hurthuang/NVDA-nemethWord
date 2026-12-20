@@ -13,6 +13,17 @@ import csv
 import os
 import re
 
+try:
+	import addonHandler
+
+	addonHandler.initTranslation()
+except ImportError:  # 不在 NVDA 裡（tools 的測試）
+	def _(s):
+		return s
+
+	def pgettext(context, s):
+		return s
+
 BLANK = "⠀"
 
 # (左, 右, 種類)；MathCAT 寫成點 6 在前（⠠⠈⠷），也收
@@ -103,10 +114,10 @@ def _splitRow(line, kind, row):
 	"""回傳 (括號前, 括號裡, 括號後, 有沒有右括號)"""
 	found = _findOpen(line)
 	if not found:
-		raise SystemError_("第 %d 列沒有放大的括號（括號前要加點 6）" % row, row)
+		raise SystemError_(_("Row %d has no enlarged grouping symbol (put dot 6 before the grouping symbol)") % row, row)
 	i, op, cl, k = found
 	if k != kind:
-		raise SystemError_("第 %d 列的括號跟第一列不一樣" % row, row)
+		raise SystemError_(_("The grouping symbol of row %d is different from row 1") % row, row)
 	rest = line[i + len(op):]
 	# 放大的括號不會一層包一層：取第一個右括號（一行兩個矩陣 [1 2] + [3 4] 才切得開）
 	j = rest.find(cl)
@@ -127,7 +138,7 @@ def _cells(inner, toLatex, row):
 	for t in toks:
 		if t in _REL:
 			if not cells:
-				raise SystemError_("第 %d 列開頭是關係符號" % row, row)
+				raise SystemError_(_("Row %d begins with a comparison sign") % row, row)
 			cells[-1] += BLANK + t
 			join = True
 			continue
@@ -156,7 +167,7 @@ def _system(lines, toLatex):
 	"""好幾列（或一列）的放大括號系統 → (LaTeX, 第一列括號前, 第一列括號後)"""
 	first = _findOpen(lines[0])
 	if not first:
-		raise SystemError_("第 1 列沒有放大的括號（括號前要加點 6）", 1)
+		raise SystemError_(_("Row 1 has no enlarged grouping symbol (put dot 6 before the grouping symbol)"), 1)
 	kind = first[3]
 	rows = []
 	before = after = ""
@@ -169,12 +180,13 @@ def _system(lines, toLatex):
 			# 只有左邊的（分段函數）、大括號，每一列是一整個式子
 			matrix = closed and kind != "brace"
 		elif cl != closed:
-			raise SystemError_("第 %d 列%s右邊放大的括號，跟第一列不一樣" % (n, "有" if cl else "沒有"), n)
+			raise SystemError_((_("Row %d has an enlarged closing grouping symbol, unlike row 1") if cl
+				else _("Row %d has no enlarged closing grouping symbol, unlike row 1")) % n, n)
 		elif pre.strip(BLANK) or post.strip(BLANK):
-			raise SystemError_("第 %d 列括號外面還有東西，只有第一列可以" % n, n)
+			raise SystemError_(_("Row %d has content outside the grouping symbols; only row 1 may have content there") % n, n)
 		inner = inner.strip(BLANK)
 		if not inner:
-			raise SystemError_("第 %d 列括號裡是空的" % n, n)
+			raise SystemError_(_("Row %d is empty inside the grouping symbols") % n, n)
 		try:
 			if not matrix:
 				cells = [_words(toLatex(inner))]
@@ -183,12 +195,14 @@ def _system(lines, toLatex):
 		except SystemError_:
 			raise
 		except Exception:
-			raise SystemError_("看不懂第 %d 列" % n, n)
+			raise SystemError_(_("Cannot understand row %d") % n, n)
 		rows.append(cells)
 	if matrix:
 		widths = {len(r) for r in rows}
 		if len(widths) > 1:
-			raise SystemError_("每一列的元素個數不一樣（%s）" % "、".join(str(len(r)) for r in rows), None)
+			# Translators: %s lists how many entries each row has, e.g. "2, 3".
+			raise SystemError_(_("The rows have different numbers of entries (%s)") % pgettext("list", ", ").join(
+				str(len(r)) for r in rows), None)
 	if matrix or (kind == "brace" and not closed):
 		begin, end = _ENV[kind]
 	else:
@@ -205,7 +219,7 @@ def toLatex(text, toLatex):
 	lines = [l.strip(BLANK + " ") for l in text.replace("\r", "").split("\n")]
 	lines = [l for l in lines if l]
 	if not lines:
-		raise SystemError_("還沒有輸入", None)
+		raise SystemError_(_("Nothing typed yet"), None)
 	holders = [h for h in _HOLDERS if h[0] not in text]
 	systems = []
 	if len(lines) > 1:
@@ -224,8 +238,8 @@ def toLatex(text, toLatex):
 			j = rest.find(cl, i + len(op))
 			end = len(rest) if j < 0 else j + len(cl)
 			if len(systems) >= len(holders):
-				raise SystemError_("一行裡的矩陣太多", 1)
-			system, _, _ = _system([rest[i:end]], toLatex)
+				raise SystemError_(_("Too many matrices in one line"), 1)
+			system = _system([rest[i:end]], toLatex)[0]
 			outerBrl += rest[:i] + holders[len(systems)][0]
 			systems.append(system)
 			rest = rest[end:]
@@ -235,10 +249,10 @@ def toLatex(text, toLatex):
 	try:
 		outer = toLatex(outerBrl)
 	except Exception:
-		raise SystemError_("看不懂第 1 列括號外面的部分", 1)
+		raise SystemError_(_("Cannot understand the part of row 1 outside the grouping symbols"), 1)
 	for (brl, tex), system in zip(holders, systems):
 		if outer.count(tex) != 1:
-			raise SystemError_("看不懂第 1 列括號外面的部分", 1)
+			raise SystemError_(_("Cannot understand the part of row 1 outside the grouping symbols"), 1)
 		outer = outer.replace(tex, " " + system + " ")
 	return outer.strip()
 

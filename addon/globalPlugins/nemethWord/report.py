@@ -29,7 +29,10 @@ import ui
 import versionInfo
 from logHandler import log
 
-TITLE = "Nemeth 數學式：回報問題"
+addonHandler.initTranslation()
+
+# Translators: the item in NVDA menu > Tools, and the title of the report dialog.
+TITLE = _("Nemeth Math: report a problem")
 
 # nvda.log 一筆的開頭：「INFO - external:globalPlugins.nemethWord… (07:15:00.374) - MainThread (24936):」
 _ENTRY_RE = re.compile(r"^(DEBUG|IO|INFO|DEBUGWARNING|WARNING|ERROR|CRITICAL) - (\S+) \(")
@@ -73,12 +76,12 @@ def _keep(level, module, text):
 def filteredLog(path):
 	entries = _logEntries(path)
 	if entries is None:
-		return "（讀不到 %s）\n" % path
+		return _("(cannot read %s)") % path + "\n"
 	kept = ["".join(lines) for level, module, lines in entries if _keep(level, module, "".join(lines))]
 	skipped = len(kept) - _MAX_ENTRIES
 	kept = kept[-_MAX_ENTRIES:]
-	head = "# %s：共 %d 筆，留下 %d 筆%s\n\n" % (
-		os.path.basename(path), len(entries), len(kept), "（前面還有 %d 筆略過）" % skipped if skipped > 0 else "")
+	head = _("# %s: %d entries, %d kept%s") % (
+		os.path.basename(path), len(entries), len(kept), _(" (%d earlier ones skipped)") % skipped if skipped > 0 else "") + "\n\n"
 	return head + "".join(kept)
 
 
@@ -131,22 +134,22 @@ def fileVersion(path):
 def wordInfo():
 	path = _appPath("Winword.exe")
 	if not path:
-		return "沒有找到"
+		return _("not found")
 	parts = [fileVersion(path) or "?"]
 	c2r = r"SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
 	product = _regValue(winreg.HKEY_LOCAL_MACHINE, c2r, "ProductReleaseIds")
 	if product:
-		parts.append("產品 %s" % product)
+		parts.append(_("product %s") % product)
 	platform = _regValue(winreg.HKEY_LOCAL_MACHINE, c2r, "Platform")
 	if platform:
 		parts.append(platform)
-	return "，".join(parts)
+	return pgettext("comma", ", ").join(parts)
 
 
 def libreOfficeInfo():
 	path = _appPath("soffice.exe")
 	if not path:
-		return "沒有找到"
+		return _("not found")
 	prog = os.path.dirname(path)
 	version = None
 	try:
@@ -157,8 +160,8 @@ def libreOfficeInfo():
 	except OSError:
 		pass
 	pythons = [os.path.basename(p) for p in glob.glob(os.path.join(prog, "python-core-*"))]
-	return "%s，內附 Python：%s（NVDA 是 %d.%d）" % (
-		version or fileVersion(path) or "?", "、".join(pythons) or "沒有找到", *sys.version_info[:2])
+	return _("%s, bundled Python: %s (NVDA has %d.%d)") % (
+		version or fileVersion(path) or "?", pgettext("list", ", ").join(pythons) or _("not found"), *sys.version_info[:2])
 
 
 def _section(sec, depth=0):
@@ -173,30 +176,30 @@ def _section(sec, depth=0):
 			else:
 				lines.append("%s%s = %r" % ("  " * depth, k, v))
 	except Exception as e:
-		lines.append("%s（讀不到：%s）" % ("  " * depth, e))
+		lines.append(_("%s(cannot read: %s)") % ("  " * depth, e))
 	return lines
 
 
 def _name(obj):
-	return "%s.%s" % (type(obj).__module__, type(obj).__name__) if obj is not None else "沒有"
+	return "%s.%s" % (type(obj).__module__, type(obj).__name__) if obj is not None else _("none")
 
 
 def wordCommandsText():
 	"""這台 Word 認不認得附加元件用到的特殊 LaTeX 指令：平常插入時記下的；做過完整檢查的話附上結果"""
 	from . import selftest, wordMath
 
-	lines = ["[Word 數學指令]"]
+	lines = [_("[Word math commands]")]
 	support = dict(getattr(wordMath, "_support", {}) or {})
 	if support:
 		ok = sorted(c for c, v in support.items() if v)
 		bad = sorted(c for c, v in support.items() if v is False)
-		lines.append("  這次開 NVDA 後用到時記下的：認得 %s；不認得（改用備用做法）%s" % (
-			" ".join("\\" + c for c in ok) or "沒有", " ".join("\\" + c for c in bad) or "沒有"))
+		lines.append(_("  Seen since NVDA started: supported %s; unsupported (fallback used) %s") % (
+			" ".join("\\" + c for c in ok) or _("none"), " ".join("\\" + c for c in bad) or _("none")))
 	else:
-		lines.append("  這次開 NVDA 後還沒用到需要試的指令")
+		lines.append(_("  No command that needs testing has been used since NVDA started"))
 	result = getattr(selftest, "lastResult", None)
 	if result:
-		lines.append("  完整檢查（輸入手勢裡的「檢查這台 Word 認得哪些數學指令」）：")
+		lines.append(_("  Full check (\u201cChecks which math commands this copy of Word understands\u201d in Input gestures):"))
 		lines.extend("    " + l for l in result.splitlines())
 	return lines
 
@@ -206,8 +209,8 @@ def versionText():
 
 	lines = []
 	addon = addonHandler.getCodeAddon()
-	lines.append("附加元件：%s %s" % (addon.name, addon.version))
-	lines.append("NVDA：%s（Python %s，%d 位元）" % (
+	lines.append(_("Add-on: %s %s") % (addon.name, addon.version))
+	lines.append(_("NVDA: %s (Python %s, %d-bit)") % (
 		versionInfo.version, sys.version.split()[0], 64 if sys.maxsize > 2**32 else 32))
 	try:
 		import winVersion
@@ -220,36 +223,36 @@ def versionText():
 	try:
 		import braille
 
-		lines.append("點字顯示器：%s，點字表：%s" % (
+		lines.append(_("Braille display: %s, braille table: %s") % (
 			braille.handler.display.name, config.conf["braille"]["translationTable"]))
 	except Exception:
 		pass
-	lines.append("數學：語音 %s，點字 %s，互動 %s" % (
+	lines.append(_("Math: speech %s, braille %s, interaction %s") % (
 		_name(mathPres.speechProvider), _name(mathPres.brailleProvider), _name(mathPres.interactionProvider)))
 	try:
-		lines.append("Word 使用 UI Automation：%s" % config.conf["UIA"]["allowInMSWord"])
+		lines.append(_("Word uses UI Automation: %s") % config.conf["UIA"]["allowInMSWord"])
 	except Exception:
 		pass
 	try:
 		from . import mathtype
 
-		lines.append("設定：讀 MathType %s（使用中 %s），讀 LibreOffice %s" % (
+		lines.append(_("Settings: read MathType %s (active %s), read LibreOffice %s") % (
 			settings.get("readMathType"), mathtype.installed(), settings.get("readLibreOffice")))
 	except Exception:
 		pass
 	try:
 		running = sorted("%s %s" % (a.name, a.version) for a in addonHandler.getRunningAddons())
-		lines.append("執行中的附加元件：%s" % "、".join(running))
+		lines.append(_("Running add-ons: %s") % pgettext("list", ", ").join(running))
 	except Exception:
 		pass
 	lines.append("")
 	try:
 		lines.extend(wordCommandsText())
 	except Exception as e:
-		lines.append("[Word 數學指令]（讀不到：%s）" % e)
+		lines.append(_("[Word math commands] (cannot read: %s)") % e)
 	try:
 		lines.append("")
-		lines.append("[math]（MathCAT 設定）")
+		lines.append(_("[math] (MathCAT settings)"))
 		lines.extend(_section(config.conf["math"], 1))
 	except Exception:
 		pass
@@ -263,8 +266,8 @@ def wordDocument(app):
 		doc = app.ActiveDocument
 		name = doc.Name
 		if not doc.Path:
-			return None, "%s（還沒存檔，不能附上）" % name
-		note = "" if doc.Saved else "，有還沒存檔的修改，附上的是上次存檔的內容"
+			return None, _("%s (never saved, cannot be attached)") % name
+		note = "" if doc.Saved else _(", has unsaved changes; the last saved version is attached")
 		return doc.FullName, "%s%s" % (name, note)
 	except Exception:
 		log.debugWarning("nemethWord report: Word document", exc_info=True)
@@ -281,43 +284,45 @@ def _desktop():
 def build(description, docPath, docNote, where):
 	"""產生 zip，回傳路徑。where 是按下回報時焦點在哪裡"""
 	now = datetime.datetime.now()
-	out = os.path.join(_desktop(), "Nemeth數學式回報-%s.zip" % now.strftime("%m%d-%H%M"))
+	# Translators: file name of the report on the desktop; %s is the date and time.
+	out = os.path.join(_desktop(), _("NemethMath-report-%s.zip") % now.strftime("%m%d-%H%M"))
 	n = 2
 	while os.path.exists(out):
-		out = os.path.join(_desktop(), "Nemeth數學式回報-%s-%d.zip" % (now.strftime("%m%d-%H%M"), n))
+		out = os.path.join(_desktop(), _("NemethMath-report-%s-%d.zip") % (now.strftime("%m%d-%H%M"), n))
 		n += 1
 	text = [
-		"Nemeth 數學式 問題回報",
-		"時間：%s" % now.strftime("%Y-%m-%d %H:%M"),
-		"按下回報時在：%s" % (where or "?"),
+		_("Nemeth Math problem report"),
+		_("Time: %s") % now.strftime("%Y-%m-%d %H:%M"),
+		_("Focus when reporting: %s") % (where or "?"),
 		"",
-		"發生什麼事：",
-		description.strip() or "（沒寫）",
+		_("What happened:"),
+		description.strip() or _("(not described)"),
 		"",
-		"== 版本與設定 ==",
+		_("== Versions and settings =="),
 		versionText(),
 		"",
-		"== 目前的文件 ==",
-		docNote or "（沒有偵測到 Word 或 LibreOffice 文件）",
+		_("== Current document =="),
+		docNote or _("(no Word or LibreOffice document detected)"),
 	]
 	attach = None
 	if docPath:
 		attach = docPath
-		text.append("已附上" if os.path.isfile(docPath) else "要附上但找不到檔案：%s" % docPath)
+		text.append(_("Attached") if os.path.isfile(docPath) else _("To be attached but the file was not found: %s") % docPath)
 	else:
-		text.append("沒有附上")
+		text.append(_("Not attached"))
 	with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-		z.writestr("回報.txt", "\n".join(text).replace("\n", "\r\n").encode("utf-8-sig"))
+		# Translators: file names inside the report zip.
+		z.writestr(_("report.txt"), "\n".join(text).replace("\n", "\r\n").encode("utf-8-sig"))
 		for p in _logPaths():
-			z.writestr(os.path.basename(p).replace(".log", "-相關.txt"), filteredLog(p).encode("utf-8-sig"))
+			z.writestr(os.path.basename(p).replace(".log", _("-related.txt")), filteredLog(p).encode("utf-8-sig"))
 		if attach and os.path.isfile(attach):
 			# Word 開著的檔案通常還能讀；讀不到就先複製一份再放
 			try:
-				z.write(attach, "文件/" + os.path.basename(attach))
+				z.write(attach, _("document/") + os.path.basename(attach))
 			except OSError:
 				tmp = os.path.join(tempfile.gettempdir(), "nemethWord-report-" + os.path.basename(attach))
 				shutil.copyfile(attach, tmp)
-				z.write(tmp, "文件/" + os.path.basename(attach))
+				z.write(tmp, _("document/") + os.path.basename(attach))
 				os.remove(tmp)
 	return out
 
@@ -338,13 +343,14 @@ class ReportDialog(wx.Dialog):
 	def __init__(self, parent, docLabel, canAttach):
 		super().__init__(parent, title=TITLE)
 		box = wx.BoxSizer(wx.VERTICAL)
-		box.Add(wx.StaticText(self, label="發生什麼事？剛剛做了什麼、哪裡不對（可以不寫）"), 0, wx.ALL, 8)
+		box.Add(wx.StaticText(self, label=_("What happened? What did you just do, and what went wrong? (optional)")), 0, wx.ALL, 8)
 		self.text = wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(480, 120))
 		box.Add(self.text, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
-		self.attach = wx.CheckBox(self, label="附上目前的文件：%s" % docLabel if docLabel else "附上目前的文件（沒有偵測到文件）")
+		self.attach = wx.CheckBox(self, label=_("Attach the current document: %s") % docLabel if docLabel
+			else _("Attach the current document (no document detected)"))
 		self.attach.Enable(bool(canAttach))
 		box.Add(self.attach, 0, wx.ALL, 8)
-		box.Add(wx.StaticText(self, label="會在桌面產生一個回報檔並複製起來，可以直接在 LINE 或 Email 貼上傳給老師。"),
+		box.Add(wx.StaticText(self, label=_("A report file is saved on the desktop and copied to the clipboard, ready to paste into an email or chat message.")),
 			0, wx.LEFT | wx.RIGHT, 8)
 		box.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.ALL | wx.ALIGN_RIGHT, 8)
 		self.SetSizerAndFit(box)
@@ -369,7 +375,7 @@ def run(focusInfo):
 		gui.mainFrame.postPopup()
 	if res != wx.ID_OK:
 		return
-	ui.message("正在產生回報檔")
+	ui.message(_("Making the report file"))
 
 	def work():
 		path, note = docPath, docLabel
@@ -379,7 +385,7 @@ def run(focusInfo):
 			out = build(description, path if attach else None, note, focusInfo.get("where"))
 		except Exception:
 			log.exception("nemethWord: report")
-			wx.CallAfter(ui.message, "回報檔產生失敗，原因記在 NVDA 記錄檔")
+			wx.CallAfter(ui.message, _("Making the report file failed; the reason is in the NVDA log"))
 			return
 		log.info("nemethWord: report saved %s" % out)
 
@@ -389,8 +395,9 @@ def run(focusInfo):
 				copied = copyFileToClipboard(out)
 			except Exception:
 				log.exception("nemethWord: report clipboard")
-			ui.message("回報檔已存到桌面：%s。%s" % (
-				os.path.basename(out), "也已經複製，可以直接在 LINE 或 Email 貼上" if copied else ""))
+			# Translators: %s is the file name; the second %s says it was also copied.
+			ui.message(_("The report file was saved on the desktop: %s. %s") % (
+				os.path.basename(out), _("It was also copied to the clipboard and can be pasted into an email or chat message") if copied else ""))
 
 		wx.CallAfter(done)
 
@@ -405,8 +412,8 @@ def libreOfficeDocument(pid, docName):
 		out = libreoffice.documentFile(pid, docName)
 	except Exception as e:
 		log.info("nemethWord: report LibreOffice document: %s" % e)
-		return None, "%s（找不到檔案：%s）" % (docName, e)
+		return None, _("%s (file not found: %s)") % (docName, e)
 	if not out.get("path"):
-		return None, "%s（還沒存檔，不能附上）" % out.get("title", docName)
-	note = "，有還沒存檔的修改，附上的是上次存檔的內容" if out.get("modified") else ""
+		return None, _("%s (never saved, cannot be attached)") % out.get("title", docName)
+	note = _(", has unsaved changes; the last saved version is attached") if out.get("modified") else ""
 	return out["path"], "%s%s" % (out.get("title", docName), note)

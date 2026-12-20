@@ -10,11 +10,15 @@
 import re
 import time
 
+import addonHandler
 from logHandler import log
 
 from . import wordMath
 
+addonHandler.initTranslation()
+
 lastResult = None  # 最近一次檢查的結果（回報問題寫進回報檔）
+FALLBACK_OK = "fallback OK"  # 結果只寫進記錄檔和回報檔，不翻譯
 
 # 結構（解析器會產生的寫法）
 _STRUCT = [
@@ -77,7 +81,7 @@ def _probe(app, doc):
 				omml = wordMath._mathXml(r.WordOpenXML)
 			log.info("nemethWord selftest probe %r -> text %r\n%s" % (latex, r.Text, wordMath._mathXml(omml)[:3000]))
 		except Exception as e:
-			log.info("nemethWord selftest probe %r -> 錯誤：%s" % (latex, e))
+			log.info("nemethWord selftest probe %r -> error: %s" % (latex, e))
 
 
 def run(app):
@@ -96,7 +100,7 @@ def run(app):
 				om = wordMath._build(app, latex, raw=True)
 				left = wordMath.leftoverCommands(om.Range.Text or "")
 			except Exception as e:
-				left = ["錯誤：%s" % e]
+				left = ["error: %s" % e]
 				log.info("nemethWord selftest: %r" % latex, exc_info=True)
 			need = [c for c, rx in wordMath._SPECIAL.items() if rx.search(latex)]
 			for c in need:
@@ -109,9 +113,9 @@ def run(app):
 					om, built = wordMath.insertLatex(app, latex)
 					rest = wordMath.leftoverCommands(built)
 					wordMath.ommlToMathMl(app, om)
-					fallback = "備用做法失敗（留下 %s）" % " ".join(rest) if rest else "備用做法成功"
+					fallback = "fallback failed (left %s)" % " ".join(rest) if rest else FALLBACK_OK
 				except Exception as e:
-					fallback = "備用做法錯誤：%s" % e
+					fallback = "fallback error: %s" % e
 					log.info("nemethWord selftest fallback: %r" % latex, exc_info=True)
 			results.append((latex, left, fallback))
 		_probe(app, doc)
@@ -125,17 +129,17 @@ def run(app):
 		except Exception:
 			pass
 	bad = [r for r in results if r[1]]
-	fixed = [r for r in bad if r[2] == "備用做法成功"]
-	lines = ["nemethWord selftest: Word %s (%s)，%d 個，Word 沒轉 %d 個，備用做法成功 %d 個，%.1f 秒" % (
+	fixed = [r for r in bad if r[2] == FALLBACK_OK]
+	lines = ["nemethWord selftest: Word %s (%s), %d cases, Word left %d, fallback OK %d, %.1f s" % (
 		getattr(app, "Build", "?"), getattr(app, "Version", "?"), len(results), len(bad), len(fixed), time.time() - t0)]
 	for latex, left, fb in bad:
-		lines.append("  %s → 留下 %s%s" % (latex, " ".join(left), "；" + fb if fb else ""))
+		lines.append("  %s -> left %s%s" % (latex, " ".join(left), "; " + fb if fb else ""))
 	log.info("\n".join(lines))
 	global lastResult
 	lastResult = "\n".join([time.strftime("%H:%M")] + lines)
 	names = []
 	for latex, left, fb in bad:
-		if fb == "備用做法成功":
+		if fb == FALLBACK_OK:
 			continue
 		# 留下的字常黏著後面的字母（\binomnk）：用測試的 LaTeX 裡對得上的指令名稱
 		for t in left:
@@ -143,9 +147,10 @@ def run(app):
 			name = max(cmds, key=len) if cmds else t
 			if name not in names:
 				names.append(name)
-	summary = "檢查完成：%d 個數學指令，Word 都認得" % len(results) if not bad else (
-		"檢查完成：%d 個數學指令，Word 不認得 %d 個" % (len(results), len(bad))
-		+ ("，其中 %d 個附加元件已經會處理" % len(fixed) if fixed else "")
-		+ ("。還不會處理的：%s" % "、".join(names[:12]) + ("等" if len(names) > 12 else "") if names else "")
-		+ "。詳細結果記在 NVDA 記錄檔")
+	summary = _("Check finished: %d math commands; Word supports all of them") % len(results) if not bad else (
+		_("Check finished: %d math commands; Word does not support %d") % (len(results), len(bad))
+		+ (_(", of which %d are already handled by the add-on") % len(fixed) if fixed else "")
+		+ (_(". Not handled yet: %s") % pgettext("list", ", ").join(names[:12])
+			+ (_(" and more") if len(names) > 12 else "") if names else "")
+		+ _(". Details are in the NVDA log"))
 	return results, summary

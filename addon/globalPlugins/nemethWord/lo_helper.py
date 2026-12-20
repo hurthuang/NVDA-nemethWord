@@ -216,7 +216,7 @@ def findDoc(desktop, docName):
 			found.append(d)
 	if len(found) == 1:
 		return found[0]
-	raise Fail("doc", "找不到文件 %r（符合 %d 份）" % (docName, len(found)))
+	raise Fail("doc", "document %r not found (%d matches)" % (docName, len(found)))
 
 
 # LibreOffice 的 MathML 匯入會換錯的符號（2026-12-16 掃過 112 個常用符號，op_scan.py）：
@@ -863,7 +863,7 @@ def toStarMath(sm, desktop, mathml):
 		m = desktop.loadComponentFromURL(url(path), "_blank", 0,
 			[prop(sm, "Hidden", True), prop(sm, "FilterName", MATHML_FILTER)])
 		if m is None:
-			raise Fail("import", "LibreOffice 讀不進 MathML")
+			raise Fail("import", "LibreOffice cannot import the MathML")
 		try:
 			return _braceRoots(_alignSystems(_binomFormula(_fixFormula(src, m.Formula), kinds)), roots)
 		finally:
@@ -935,7 +935,7 @@ def findObject(doc, obj):
 			found.append(o)
 	if len(found) == 1:
 		return found[0]
-	raise Fail("obj", "找不到物件 %r（符合 %d 個）" % (name, len(found)))
+	raise Fail("obj", "object %r not found (%d matches)" % (name, len(found)))
 
 
 def result(sm, doc, o, model):
@@ -989,22 +989,22 @@ def run(req):
 	if cmd == "read":
 		o = findObject(doc, req["obj"])
 		if str(o.CLSID).upper() != MATH_CLSID:
-			raise Fail("notmath", "不是數學式")
+			raise Fail("notmath", "not an equation")
 		return result(sm, doc, o, o.getEmbeddedObject())
 	formula = toStarMath(sm, desktop, req["mathml"])
 	if not formula.strip():
-		raise Fail("import", "轉成 StarMath 是空的")
+		raise Fail("import", "the StarMath result is empty")
 	undo = doc.getUndoManager()
 	if cmd == "replace":
 		o = findObject(doc, req["obj"])
 		if str(o.CLSID).upper() != MATH_CLSID:
-			raise Fail("notmath", "不是數學式")
+			raise Fail("notmath", "not an equation")
 		old = o.getEmbeddedObject().Formula
 		# 改公式內容不會進 Writer 的復原清單（數學式有自己的復原）：同 Word 版，在原位置插一個新的、刪掉舊的，
 		# 併成一個復原步驟，Ctrl+Z 一次就拿回原本的數學式
 		anchor = o.getAnchor()
 		text = anchor.getText()
-		undo.enterUndoContext("修改數學式")
+		undo.enterUndoContext(req.get("undo") or "Edit equation")
 		try:
 			new, model = newFormula(doc, text, text.createTextCursorByRange(anchor.getStart()), formula)
 			text.removeTextContent(o)
@@ -1015,7 +1015,7 @@ def run(req):
 	vc = doc.getCurrentController().getViewCursor()
 	text = vc.getText()
 	# 插入和設定公式併成一個復原步驟，Ctrl+Z 一次就拿掉
-	undo.enterUndoContext("插入數學式")
+	undo.enterUndoContext(req.get("undo") or "Insert equation")
 	try:
 		vc.collapseToEnd()
 		o, model = newFormula(doc, text, vc, formula)

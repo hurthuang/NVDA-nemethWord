@@ -18,6 +18,7 @@ import sys
 
 import wx
 
+import addonHandler
 import api
 import braille
 import globalCommands
@@ -32,6 +33,8 @@ from scriptHandler import getLastScriptRepeatCount, script
 
 from . import libreoffice, multiline, report, selftest, settings, updater, wordMath
 
+addonHandler.initTranslation()
+
 try:
 	from braille.input.gesture import BrailleInputGesture
 except ImportError:  # 2026.1 以前
@@ -41,7 +44,8 @@ _LIB = os.path.join(os.path.dirname(__file__), "lib")
 if _LIB not in sys.path:
 	sys.path.insert(0, _LIB)
 
-CATEGORY = "Nemeth 數學式"
+# Translators: the add-on's name: the category of its commands in Input gestures.
+CATEGORY = _("Nemeth Math")
 _MATH_GESTURE = inputCore.normalizeGestureIdentifier("kb:NVDA+alt+m")
 BLANK = "⠀"
 _INVISIBLE_RE = re.compile("[\u2061-\u2064]")  # 函數套用、隱形乘號、隱形逗號、隱形加號
@@ -49,10 +53,21 @@ _INVISIBLE_RE = re.compile("[\u2061-\u2064]")  # 函數套用、隱形乘號、�
 SIX_KEYS = {ord("F"): 0x01, ord("D"): 0x02, ord("S"): 0x04, ord("J"): 0x08, ord("K"): 0x10, ord("L"): 0x20}
 
 
+def _done(edit):
+	# Translators: spoken before the new equation.
+	return _("Changed") if edit else _("Inserted")
+
+
+def _notSameDoc(edit):
+	return (_("This is no longer the original document; the equation was not changed") if edit
+		else _("This is no longer the original document; nothing was inserted"))
+
+
 def dotsText(cell):
 	bits = ord(cell) - 0x2800
 	if bits == 0:
-		return "空方"
+		# Translators: a braille cell with no dots.
+		return _("blank")
 	return " ".join(str(i + 1) for i in range(8) if bits & (1 << i))
 
 
@@ -99,7 +114,7 @@ class BrlImeHelperPause:
 			log.info("nemethWord: pause BrlIMEHelper (old %r)" % (self._old,))
 		except Exception:
 			log.exception("nemethWord: pause BrlIMEHelper")
-			wx.CallLater(1500, ui.message, "點字輸入法助手如果開著，請先關掉再輸入")
+			wx.CallLater(1500, ui.message, _("If Braille IME Helper is on, turn it off before typing"))
 
 	def resume(self):
 		p, self._plugin = self._plugin, None
@@ -149,7 +164,7 @@ class SixdPause:
 			# 不認得的豪點版本：不亂改，請學生自己關（等輸入框的報讀念完再說）
 			log.exception("nemethWord: pause 6d-IME")
 			self._plugin = None
-			wx.CallLater(1500, ui.message, "豪點輸入法如果開著，請先關掉再輸入")
+			wx.CallLater(1500, ui.message, _("If Haodian Six-Key Braille Input (6d-IME) is on, turn it off before typing"))
 			return
 		if self._plugin:
 			log.info("nemethWord: pause 6d-IME (old mode %r)" % (self._oldMode,))
@@ -182,7 +197,8 @@ def disableIme(hwnd):
 
 
 class NemethDialog(wx.Dialog):
-	def __init__(self, parent, title="輸入 Nemeth 數學式", initial="", action="插入", check=None):
+	# Translators: action is what Enter does in the input box, e.g. "insert".
+	def __init__(self, parent, title=_("Type a Nemeth equation"), initial="", action=_("insert"), check=None):
 		super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.STAY_ON_TOP)
 		self.result = None
 		# check(brl) 回傳 None（讀得懂）或 (說明, 第幾方或 None)；讀不懂就不關輸入框
@@ -190,7 +206,9 @@ class NemethDialog(wx.Dialog):
 		self._down = set()
 		self._chord = 0
 		sizer = wx.BoxSizer(wx.VERTICAL)
-		label = wx.StaticText(self, label="Nemeth 點字（Enter %s，Ctrl+Enter 換行，Esc 取消）" % action)
+		label = wx.StaticText(self, 
+			# Translators: label of the input box; %s is what Enter does, e.g. "insert".
+			label=_("Nemeth braille (Enter to %s, Ctrl+Enter for a new line, Esc to cancel)") % action)
 		sizer.Add(label, 0, wx.ALL, 8)
 		# 預設一行；聯立方程式、矩陣每一列打一行，Ctrl+Enter 換行時輸入框跟著變高
 		self.edit = wx.TextCtrl(self, style=wx.TE_MULTILINE)
@@ -260,7 +278,7 @@ class NemethDialog(wx.Dialog):
 			wx.CallLater(150, self._bringToFront, tries + 1)
 		else:
 			log.info("nemethWord: dialog not in foreground")
-			ui.message("輸入框沒有跳到最前面，請按 Alt+Tab 切過去")
+			ui.message(_("The input box did not come to the front; press Alt+Tab to switch to it"))
 
 	def hasFocus(self):
 		try:
@@ -365,7 +383,8 @@ class NemethDialog(wx.Dialog):
 				self.edit.IsMultiLine(), style & 0xFFFFFFFF, self.edit.GetNumberOfLines(), value))
 			self._fitLines()
 			ok, x, y = self.edit.PositionToXY(self.edit.GetInsertionPoint())
-			ui.message("第 %d 行" % ((y + 1) if ok else value.count("\n") + 1))
+			# Translators: spoken after Ctrl+Enter: the line the cursor is now on.
+			ui.message(_("line %d") % ((y + 1) if ok else value.count("\n") + 1))
 			return
 		self.onEnter()
 
@@ -374,7 +393,7 @@ class NemethDialog(wx.Dialog):
 		# 前後的空行、每行前後的空方不算
 		brl = "\n".join(l.strip(BLANK) for l in lines).strip("\n")
 		if not brl.strip(BLANK + "\n"):
-			ui.message("還沒有輸入")
+			ui.message(_("Nothing typed yet"))
 			return
 		if self._check:
 			err = self._check(brl)
@@ -496,7 +515,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 		wx.CallLater(300, wait)
 
-	@script(description="回報 Nemeth 數學式的問題（在桌面產生回報檔）")
+	@script(description=_("Reports a problem with Nemeth Math (saves a report file on the desktop)"))
 	def script_report(self, gesture):
 		self._startReport()
 
@@ -515,32 +534,36 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: report document")
 		wx.CallAfter(report.run, info)
 
-	@script(description="檢查這台 Word 認得哪些數學指令（會開一份新文件，幾秒後自動關掉；結果寫進回報檔）")
+	@script(description=_(
+		"Checks which math commands this copy of Word understands "
+		"(opens a new document and closes it after a few seconds; the result goes into the report file)"))
 	def script_selfTest(self, gesture):
 		self._selfTest()
 
 	def _selfTest(self):
 		focus = self._inWord()
 		if not focus:
-			ui.message("要在 Word 文件裡才能檢查：先切到 Word 再按")
+			ui.message(_("Only works in a Word document: switch to Word first, then use the command again"))
 			return
 		try:
 			app = wordMath.getWordApp(focus)
 		except Exception:
 			log.exception("nemethWord: Word")
-			ui.message("找不到 Word")
+			ui.message(_("Word not found"))
 			return
 		if not wordMath.hasLatexInput(app):
-			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
+			ui.message(_("This version of Word cannot use LaTeX equations; Microsoft 365 or Word 2021 or later is needed"))
 			return
-		ui.message("開始檢查 Word 支援的數學指令，會開一份新文件，做完自動關掉，大約幾秒鐘")
+		ui.message(_(
+			"Checking the math commands Word supports. "
+			"A new document opens and closes by itself; this takes a few seconds"))
 
 		def go():
 			try:
-				_, summary = selftest.run(app)
+				summary = selftest.run(app)[1]
 			except Exception:
 				log.exception("nemethWord: selftest")
-				summary = "檢查失敗，原因記在 NVDA 記錄檔"
+				summary = _("The check failed; the reason is in the NVDA log")
 			speech.cancelSpeech()
 			wx.CallLater(500, ui.message, summary)
 
@@ -651,7 +674,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		focus = api.getFocusObject()
 		return focus if libreoffice.inWriter(focus) else None
 
-	@script(description="在 Word 或 LibreOffice Writer 裡輸入 Nemeth 數學式", gesture="kb:NVDA+alt+w")
+	@script(description=_("Types a Nemeth equation in Word or LibreOffice Writer"), gesture="kb:NVDA+alt+w")
 	def script_inputNemeth(self, gesture):
 		log.info("nemethWord: NVDA+Alt+W %s" % (list(getattr(gesture, "normalizedIdentifiers", ())),))
 		# 輸入框已經開著（焦點可能在輸入框裡，不在 Word）：叫回前面就好
@@ -667,20 +690,22 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					return
 				self._inputLibreOffice(lo)
 				return
-			ui.message("只能在 Word 或 LibreOffice Writer 文件裡使用")
+			ui.message(_("Only works in a Word or LibreOffice Writer document"))
 			return
 		try:
 			app = wordMath.getWordApp(focus)
 		except Exception:
 			log.exception("nemethWord: Word")
-			ui.message("找不到 Word")
+			ui.message(_("Word not found"))
 			return
 		if not wordMath.hasLatexInput(app):
-			ui.message("這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後")
+			ui.message(_("This version of Word cannot use LaTeX equations; Microsoft 365 or Word 2021 or later is needed"))
 			return
 		# .doc 舊格式、相容模式：Word 數學式一放進去就當成圖片（讀不回來，存檔後也不是數學式）
 		if wordMath.isOldFormat(app.ActiveDocument):
-			ui.message("這份是 Word 97-2003 舊格式（或相容模式），放不進 Word 數學式，請先另存成 .docx 再用")
+			ui.message(_(
+				"This is a Word 97-2003 document (or in compatibility mode) and cannot hold Word equations; "
+				"save it as .docx first"))
 			return
 		# 游標在數學式上（含緊接在右邊）：修改這個數學式；要在數學式後面再插一個，先打空格
 		edit = None
@@ -695,21 +720,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					edit = self._prepareEditMathType(mt)
 		except Exception:
 			log.exception("nemethWord: prepare edit")
-			ui.message("讀不到游標所在的數學式")
+			ui.message(_("Cannot read the equation at the cursor"))
 			return
 		log.info("nemethWord: open dialog (doc %s, caret %s, edit %s)" % (
 			app.ActiveDocument.Name, app.Selection.Start, edit and (edit["source"], edit["brl"])))
 		if edit:
 			if edit["source"] == "mathtype":
-				title = "修改 MathType 算式（從 MathType 轉回的點字，改好會換成 Word 數學式）"
+				title = _("Edit MathType equation (braille converted from MathType; it will be replaced by a Word equation)")
 			else:
-				title = "修改 Nemeth 數學式"
+				title = _("Edit Nemeth equation")
 			if edit["source"] == "mathcat":
-				title += "（從 Word 數學式轉回的點字，寫法可能跟原本打的不同）"
+				title += _(" (braille converted back from the Word equation; it may be written differently from what was typed)")
 			if not edit["ok"]:
-				title += "（裡面有讀不懂的地方，請檢查）"
+				title += _(" (some parts could not be understood; please check)")
 			self._dlg = NemethDialog(gui.mainFrame, title=title, initial=edit["brl"],
-				action="換掉原本的數學式", check=self._checkNemeth)
+				action=_("replace the original equation"), check=self._checkNemeth)
 		else:
 			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
 
@@ -731,10 +756,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			if not brl:
 				return
 			if edit and brl == "\n".join(l.strip(BLANK) for l in edit["brl"].replace(" ", BLANK).split("\n")).strip("\n"):
-				self._afterWordFocus(lambda: ui.message("沒有改"))
+				self._afterWordFocus(lambda: ui.message(_("Not changed")))
 				return
 			self._afterWordFocus(lambda: self._insertIfSameDoc(app, docName, brl, edit),
-				onTimeout=lambda: ui.message("Word 沒有回到前面，沒有%s" % ("修改" if edit else "插入")))
+				onTimeout=lambda: ui.message(
+				_("Word did not regain focus; the equation was not changed") if edit
+				else _("Word did not regain focus; nothing was inserted")))
 
 		dlg.onDone = done
 		self._dlg.returnHwnd = ctypes.windll.user32.GetAncestor(focus.windowHandle, 2)  # GA_ROOT
@@ -775,13 +802,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				self._openLibreOffice(focus, pid, docName, None)
 				return
 			if err:
-				ui.message("讀不到游標所在的數學式：" + err)
+				ui.message(_("Cannot read the equation at the cursor: %s") % err)
 				return
 			try:
 				edit = self._prepareEditLibreOffice(out)
 			except Exception:
 				log.exception("nemethWord: LibreOffice prepare edit")
-				ui.message("讀不到游標所在的數學式")
+				ui.message(_("Cannot read the equation at the cursor"))
 				return
 			self._openLibreOffice(focus, pid, docName, edit)
 
@@ -812,17 +839,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		log.info("nemethWord: open dialog (LibreOffice %r, pid %s, edit %s)" % (
 			docName, pid, edit and (edit["name"], edit["source"], edit["brl"])))
 		if edit:
-			title = "修改 Nemeth 數學式"
+			title = _("Edit Nemeth equation")
 			if edit["source"] == "mathcat":
-				title += "（從數學式轉回的點字，寫法可能跟原本打的不同）"
+				title += _(" (braille converted back from the equation; it may be written differently from what was typed)")
 			if not edit["ok"]:
-				title += "（裡面有讀不懂的地方，請檢查）"
+				title += _(" (some parts could not be understood; please check)")
 			self._dlg = NemethDialog(gui.mainFrame, title=title, initial=edit["brl"],
-				action="換掉原本的數學式", check=self._checkNemeth)
+				action=_("replace the original equation"), check=self._checkNemeth)
 		else:
 			self._dlg = NemethDialog(gui.mainFrame, check=self._checkNemeth)
 		dlg = self._dlg
-		verb = "修改" if edit else "插入"
 
 		def done(res):
 			if self._dlg is not dlg:  # NVDA 結束時 terminate 已經收過
@@ -836,10 +862,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			if not brl:
 				return
 			if edit and brl == "\n".join(l.strip(BLANK) for l in edit["brl"].replace(" ", BLANK).split("\n")).strip("\n"):
-				self._afterWordFocus(lambda: ui.message("沒有改"), back=self._inLibreOffice)
+				self._afterWordFocus(lambda: ui.message(_("Not changed")), back=self._inLibreOffice)
 				return
 			self._afterWordFocus(lambda: self._insertLibreOffice(pid, docName, brl, edit),
-				onTimeout=lambda: ui.message("LibreOffice 沒有回到前面，沒有" + verb), back=self._inLibreOffice)
+				onTimeout=lambda: ui.message(
+					_("LibreOffice did not regain focus; the equation was not changed") if edit
+					else _("LibreOffice did not regain focus; nothing was inserted")),
+				back=self._inLibreOffice)
 
 		dlg.onDone = done
 		self._dlg.returnHwnd = ctypes.windll.user32.GetAncestor(focus.windowHandle, 2)  # GA_ROOT
@@ -848,23 +877,22 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._dlg.Show()
 
 	def _insertLibreOffice(self, pid, docName, brl, edit=None):
-		verb = "修改" if edit else "插入"
-		latex = self._parseOrSay(brl, verb)
+		latex = self._parseOrSay(brl, edit)
 		if latex is None:
 			return
 		if libreoffice.documentName(api.getFocusObject()) != docName:
-			ui.message("現在不是原本那份文件，沒有" + verb)
+			ui.message(_notSameDoc(edit))
 			return
 
 		def finished(out, err):
 			if isinstance(err, libreoffice.NotFormula):
-				ui.message("找不到原本的數學式，沒有修改")
+				ui.message(_("The original equation was not found; it was not changed"))
 				return
 			if err:
-				ui.message("沒有%s：%s" % (verb, err))
+				ui.message((_("The equation was not changed: %s") if edit else _("Nothing was inserted: %s")) % err)
 				return
-			log.info("nemethWord: LibreOffice %s %s -> %s -> %s (%s)" % (verb, brl, latex, out["formula"], out["name"]))
-			self._presentMathMl(out["mathml"], prefix="已" + verb)
+			log.info("nemethWord: LibreOffice %s %s -> %s -> %s (%s)" % ("edit" if edit else "insert", brl, latex, out["formula"], out["name"]))
+			self._presentMathMl(out["mathml"], prefix=_done(edit))
 
 		req = {"cmd": "insert", "doc": docName, "brl": brl}
 		if edit:
@@ -880,7 +908,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			now = None
 		if docName and now != docName:
 			log.info("nemethWord: document changed %r -> %r" % (docName, now))
-			ui.message("現在不是原本那份文件，沒有%s" % ("修改" if edit else "插入"))
+			ui.message(_notSameDoc(edit))
 			return
 		self._convertAndInsert(app, brl, edit)
 
@@ -926,50 +954,55 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return None
 		except multiline.SystemError_ as e:
 			log.info("nemethWord: system parse failed %r: %s" % (brl, e))
-			return (str(e) + ("，游標在那一列開頭" if e.row else ""), None, e.row)
+			return (str(e) + (_("; the cursor is at the start of that row") if e.row else ""), None, e.row)
 		except Exception as e:
 			log.info("nemethWord: parse failed %r: %s" % (brl, e))
 			col = getattr(e, "column", None)
 			if isinstance(col, int) and 0 < col <= len(brl):
-				return ("看不懂第 %d 方，游標在那一方前面" % col, col, 1)
-			return ("看不懂這個式子，可能少了結束記號，游標在最後面", None, None)
+				# Translators: %d is the number of the braille cell, counted from the start.
+				return (_("Cannot understand cell %d; the cursor is before that cell") % col, col, 1)
+			return (_("Cannot understand this expression; a termination indicator may be missing. The cursor is at the end"), None, None)
 
-	def _parseOrSay(self, brl, verb):
+	def _parseOrSay(self, brl, edit):
 		"""Nemeth → LaTeX；看不懂時念出原因、回傳 None"""
 		try:
 			return self._toLatex(brl)
 		except multiline.SystemError_ as e:
 			log.info("nemethWord: system parse failed %r: %s" % (brl, e))
-			ui.message("%s，沒有%s" % (e, verb))
+			ui.message((_("%s; the equation was not changed") if edit else _("%s; nothing was inserted")) % e)
 		except Exception as e:
 			log.info("nemethWord: parse failed %r: %s" % (brl, e))
 			col = getattr(e, "column", None)
 			if isinstance(col, int) and col > 0:
-				ui.message("看不懂第 %d 方，沒有%s" % (col, verb))
+				ui.message((_("Cannot understand cell %d; the equation was not changed") if edit
+					else _("Cannot understand cell %d; nothing was inserted")) % col)
 			else:
-				ui.message("看不懂這個式子（可能少了結束記號），沒有%s" % verb)
+				ui.message(
+					_("Cannot understand this expression (a termination indicator may be missing); the equation was not changed")
+					if edit else
+					_("Cannot understand this expression (a termination indicator may be missing); nothing was inserted"))
 		return None
 
 	def _convertAndInsert(self, app, brl, edit=None):
-		verb = "修改" if edit else "插入"
-		latex = self._parseOrSay(brl, verb)
+		latex = self._parseOrSay(brl, edit)
 		if latex is None:
 			return
 		try:
 			om, built = wordMath.insertLatex(app, latex, replace=edit["om"] if edit else None)
 		except Exception:
-			log.exception("nemethWord: %s %r" % (verb, latex))
-			ui.message(verb + " Word 失敗")
+			log.exception("nemethWord: %s %r" % ("edit" if edit else "insert", latex))
+			ui.message(_("Changing the equation in Word failed") if edit else _("Inserting into Word failed"))
 			return
 		log.info("nemethWord: %s -> %s ; built %r at %s-%s" % (brl, latex, built, om.Range.Start, om.Range.End))
 		if "\\" in built:
 			# 留下的指令名稱說出來：整串都沒轉多半是輸入格式不對，只剩一個指令是這版 Word 不認得
 			cmd = wordMath.leftoverCommand(built)
-			ui.message("Word 沒有轉成數學式" + ("（留下 %s）" % cmd if cmd else "")
-				+ "，請確認 Word 方程式的輸入格式是 LaTeX"
-				+ ("；按 Ctrl+Z 可以拿回原本的數學式" if edit else ""))
+			# Translators: %s is a LaTeX command Word left as text, e.g. \overrightarrow.
+			ui.message(_("Word did not turn it into an equation") + (_(" (%s left over)") % cmd if cmd else "")
+				+ _("; make sure the input format of Word equations is LaTeX")
+				+ (_("; press Ctrl+Z to get the original equation back") if edit else ""))
 			return
-		mml = self._present(app, om, prefix="已" + verb)
+		mml = self._present(app, om, prefix=_done(edit))
 		if mml:
 			try:
 				doc = app.ActiveDocument
@@ -984,7 +1017,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			mml = wordMath.ommlToMathMl(app, om)
 		except Exception:
 			log.exception("nemethWord: omml->mathml")
-			ui.message((prefix + "，" if prefix else "") + "但念不出來")
+			# Translators: %s is "Inserted" or "Changed".
+			ui.message(_("%s, but it cannot be spoken") % prefix if prefix else _("It cannot be spoken"))
 			return None
 		return self._presentMathMl(mml, prefix)
 
@@ -1024,9 +1058,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			mathPres.interactionProvider.interactWithMathMl(wordMath.ommlToMathMl(app, om))
 		except Exception:
 			log.exception("nemethWord: interact")
-			ui.message("沒辦法瀏覽這個數學式")
+			ui.message(_("Cannot navigate this equation"))
 
-	@script(description="念出游標所在的數學式；按兩下在數學式裡瀏覽", gesture="kb:NVDA+alt+shift+w")
+	@script(description=_("Speaks the equation at the cursor; press twice to navigate it"), gesture="kb:NVDA+alt+shift+w")
 	def script_readMath(self, gesture):
 		focus = self._inWord()
 		if not focus:
@@ -1034,14 +1068,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			if lo:
 				self._readLibreOffice(lo)
 				return
-			ui.message("只能在 Word 或 LibreOffice Writer 文件裡使用")
+			ui.message(_("Only works in a Word or LibreOffice Writer document"))
 			return
 		try:
 			app = wordMath.getWordApp(focus)
 			om = wordMath.mathAtCaret(app)
 		except Exception:
 			log.exception("nemethWord: read")
-			ui.message("讀不到 Word")
+			ui.message(_("Cannot read Word"))
 			return
 		if not om:
 			self._readMathType(app)
@@ -1051,7 +1085,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				mathPres.interactionProvider.interactWithMathMl(wordMath.ommlToMathMl(app, om))
 			except Exception:
 				log.exception("nemethWord: interact")
-				ui.message("沒辦法瀏覽這個數學式")
+				ui.message(_("Cannot navigate this equation"))
 			return
 		self._present(app, om)
 
@@ -1070,17 +1104,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: LibreOffice caret")
 			obj = None
 		if not obj:
-			ui.message("游標不在數學式上")
+			ui.message(_("The cursor is not on an equation"))
 			return
 		self._loReading = True
 
 		def got(out, err):
 			self._loReading = False
 			if isinstance(err, libreoffice.NotFormula):
-				ui.message("游標不在數學式上")
+				ui.message(_("The cursor is not on an equation"))
 				return
 			if err:
-				ui.message("讀不到游標所在的數學式：" + err)
+				ui.message(_("Cannot read the equation at the cursor: %s") % err)
 				return
 			mml = out["mathml"]
 			if self._loInteract and mathPres.interactionProvider:
@@ -1088,7 +1122,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					mathPres.interactionProvider.interactWithMathMl(mml)
 				except Exception:
 					log.exception("nemethWord: interact")
-					ui.message("沒辦法瀏覽這個數學式")
+					ui.message(_("Cannot navigate this equation"))
 				return
 			self._presentMathMl(mml)
 
@@ -1102,16 +1136,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			mml = wordMath.mathTypeMathMl(mt) if mt else None
 		except Exception:
 			log.exception("nemethWord: read MathType")
-			ui.message("讀不到這個 MathType 算式")
+			ui.message(_("Cannot read this MathType equation"))
 			return
 		if not mml:
-			ui.message("游標不在數學式上")
+			ui.message(_("The cursor is not on an equation"))
 			return
 		if getLastScriptRepeatCount() >= 1 and mathPres.interactionProvider:
 			try:
 				mathPres.interactionProvider.interactWithMathMl(mml)
 			except Exception:
 				log.exception("nemethWord: interact")
-				ui.message("沒辦法瀏覽這個數學式")
+				ui.message(_("Cannot navigate this equation"))
 			return
 		self._presentMathMl(mml)
