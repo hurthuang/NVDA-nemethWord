@@ -236,8 +236,8 @@ def versionText():
 	try:
 		from . import mathtype
 
-		lines.append(_("Settings: read MathType %s (active %s), read LibreOffice %s") % (
-			settings.get("readMathType"), mathtype.installed(), settings.get("readLibreOffice")))
+		lines.append(_("Settings: read MathType %s (active %s), read EQ fields %s, read LibreOffice %s") % (
+			settings.get("readMathType"), mathtype.installed(), settings.get("readEqField"), settings.get("readLibreOffice")))
 	except Exception:
 		pass
 	try:

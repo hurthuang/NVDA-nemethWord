@@ -21,6 +21,7 @@ SECTION = "nemethWord"
 SPEC = {
 	"readMathType": "boolean(default=True)",
 	"readLibreOffice": "boolean(default=True)",
+	"readEqField": "boolean(default=True)",
 }
 
 # 已經併進來的附加元件：ID → 名稱
@@ -47,15 +48,19 @@ class NemethSettingsPanel(SettingsPanel):
 		h = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
 		self.readMathType = h.addItem(wx.CheckBox(self, label=_("Read &MathType equations in Word")))
 		self.readMathType.SetValue(get("readMathType"))
+		# Translators: EQ fields are an old Word way of typing fractions, roots and so on (Insert > Field > Eq).
+		self.readEqField = h.addItem(wx.CheckBox(self, label=_("Read &EQ field equations in Word")))
+		self.readEqField.SetValue(get("readEqField"))
 		self.readLibreOffice = h.addItem(wx.CheckBox(self, label=_("Read equations in &LibreOffice Writer")))
 		self.readLibreOffice.SetValue(get("readLibreOffice"))
 		h.addItem(wx.StaticText(self, label=(
-			_("The MathType setting takes effect immediately; the LibreOffice setting takes effect the next time you open the document. "
+			_("The MathType and EQ field settings take effect immediately; the LibreOffice setting takes effect the next time you open the document. "
 			"With MathType reading off, NVDA+Alt+W can still edit MathType equations."))))
 
 	def onSave(self):
 		config.conf[SECTION]["readMathType"] = self.readMathType.IsChecked()
 		config.conf[SECTION]["readLibreOffice"] = self.readLibreOffice.IsChecked()
+		config.conf[SECTION]["readEqField"] = self.readEqField.IsChecked()
 		if onChanged:
 			try:
 				onChanged()

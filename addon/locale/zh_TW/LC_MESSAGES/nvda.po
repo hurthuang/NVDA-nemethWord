@@ -20,7 +20,7 @@ msgstr "Nemeth 數學式：LibreOffice 的 Python（{lo}）跟 NVDA 的（{nvda}
 
 #. Translators: the add-on's name: the category of its commands in Input gestures.
 #. Translators: the add-on's name: the title of its page in NVDA settings.
-#: globalPlugins/nemethWord/__init__.py:48 globalPlugins/nemethWord/settings.py:44 globalPlugins/nemethWord/settings.py:103 globalPlugins/nemethWord/settings.py:113
+#: globalPlugins/nemethWord/__init__.py:48 globalPlugins/nemethWord/settings.py:45 globalPlugins/nemethWord/settings.py:108 globalPlugins/nemethWord/settings.py:118
 msgid "Nemeth Math"
 msgstr "Nemeth 數學式"
 
@@ -57,27 +57,27 @@ msgstr "輸入 Nemeth 數學式"
 msgid "insert"
 msgstr "插入"
 
-#: globalPlugins/nemethWord/__init__.py:518
+#: globalPlugins/nemethWord/__init__.py:525
 msgid "Reports a problem with Nemeth Math (saves a report file on the desktop)"
 msgstr "回報 Nemeth 數學式的問題（在桌面產生回報檔）"
 
-#: globalPlugins/nemethWord/__init__.py:537
+#: globalPlugins/nemethWord/__init__.py:544
 msgid "Checks which math commands this copy of Word understands (opens a new document and closes it after a few seconds; the result goes into the report file)"
 msgstr "檢查這台 Word 認得哪些數學指令（會開一份新文件，幾秒後自動關掉；結果寫進回報檔）"
 
-#: globalPlugins/nemethWord/__init__.py:557
+#: globalPlugins/nemethWord/__init__.py:564
 msgid "Checking the math commands Word supports. A new document opens and closes by itself; this takes a few seconds"
 msgstr "開始檢查 Word 支援的數學指令，會開一份新文件，做完自動關掉，大約幾秒鐘"
 
-#: globalPlugins/nemethWord/__init__.py:677
+#: globalPlugins/nemethWord/__init__.py:684
 msgid "Types a Nemeth equation in Word or LibreOffice Writer"
 msgstr "在 Word 或 LibreOffice Writer 裡輸入 Nemeth 數學式"
 
-#: globalPlugins/nemethWord/__init__.py:842 globalPlugins/nemethWord/__init__.py:731
+#: globalPlugins/nemethWord/__init__.py:849 globalPlugins/nemethWord/__init__.py:738
 msgid "Edit Nemeth equation"
 msgstr "修改 Nemeth 數學式"
 
-#: globalPlugins/nemethWord/__init__.py:1063
+#: globalPlugins/nemethWord/__init__.py:1070
 msgid "Speaks the equation at the cursor; press twice to navigate it"
 msgstr "念出游標所在的數學式；按兩下在數學式裡瀏覽"
 
@@ -89,39 +89,39 @@ msgstr "輸入框沒有跳到最前面，請按 Alt+Tab 切過去"
 msgid "Nothing typed yet"
 msgstr "還沒有輸入"
 
-#: globalPlugins/nemethWord/__init__.py:546
+#: globalPlugins/nemethWord/__init__.py:553
 msgid "Only works in a Word document: switch to Word first, then use the command again"
 msgstr "要在 Word 文件裡才能檢查：先切到 Word 再按"
 
-#: globalPlugins/nemethWord/__init__.py:555 globalPlugins/nemethWord/__init__.py:702
+#: globalPlugins/nemethWord/__init__.py:562 globalPlugins/nemethWord/__init__.py:709
 msgid "This version of Word cannot use LaTeX equations; Microsoft 365 or Word 2021 or later is needed"
 msgstr "這個版本的 Word 不能用 LaTeX 方程式，需要 Microsoft 365 或 Word 2021 以後"
 
-#: globalPlugins/nemethWord/__init__.py:693 globalPlugins/nemethWord/__init__.py:1071
+#: globalPlugins/nemethWord/__init__.py:700 globalPlugins/nemethWord/__init__.py:1078
 msgid "Only works in a Word or LibreOffice Writer document"
 msgstr "只能在 Word 或 LibreOffice Writer 文件裡使用"
 
-#: globalPlugins/nemethWord/__init__.py:706
+#: globalPlugins/nemethWord/__init__.py:713
 msgid "This is a Word 97-2003 document (or in compatibility mode) and cannot hold Word equations; save it as .docx first"
 msgstr "這份是 Word 97-2003 舊格式（或相容模式），放不進 Word 數學式，請先另存成 .docx 再用"
 
-#: globalPlugins/nemethWord/__init__.py:729
+#: globalPlugins/nemethWord/__init__.py:736
 msgid "Edit MathType equation (braille converted from MathType; it will be replaced by a Word equation)"
 msgstr "修改 MathType 算式（從 MathType 轉回的點字，改好會換成 Word 數學式）"
 
-#: globalPlugins/nemethWord/__init__.py:733
+#: globalPlugins/nemethWord/__init__.py:740
 msgid " (braille converted back from the Word equation; it may be written differently from what was typed)"
 msgstr "（從 Word 數學式轉回的點字，寫法可能跟原本打的不同）"
 
-#: globalPlugins/nemethWord/__init__.py:735 globalPlugins/nemethWord/__init__.py:846
+#: globalPlugins/nemethWord/__init__.py:742 globalPlugins/nemethWord/__init__.py:853
 msgid " (some parts could not be understood; please check)"
 msgstr "（裡面有讀不懂的地方，請檢查）"
 
-#: globalPlugins/nemethWord/__init__.py:844
+#: globalPlugins/nemethWord/__init__.py:851
 msgid " (braille converted back from the equation; it may be written differently from what was typed)"
 msgstr "（從數學式轉回的點字，寫法可能跟原本打的不同）"
 
-#: globalPlugins/nemethWord/__init__.py:1107 globalPlugins/nemethWord/__init__.py:1142 globalPlugins/nemethWord/__init__.py:1114
+#: globalPlugins/nemethWord/__init__.py:1114 globalPlugins/nemethWord/__init__.py:1149 globalPlugins/nemethWord/__init__.py:1121
 msgid "The cursor is not on an equation"
 msgstr "游標不在數學式上"
 
@@ -145,149 +145,149 @@ msgstr "Nemeth 點字（Enter %s，Ctrl+Enter 換行，Esc 取消）"
 msgid "line %d"
 msgstr "第 %d 行"
 
-#: globalPlugins/nemethWord/__init__.py:552 globalPlugins/nemethWord/__init__.py:699
+#: globalPlugins/nemethWord/__init__.py:559 globalPlugins/nemethWord/__init__.py:706
 msgid "Word not found"
 msgstr "找不到 Word"
 
-#: globalPlugins/nemethWord/__init__.py:566
+#: globalPlugins/nemethWord/__init__.py:573
 msgid "The check failed; the reason is in the NVDA log"
 msgstr "檢查失敗，原因記在 NVDA 記錄檔"
 
-#: globalPlugins/nemethWord/__init__.py:723 globalPlugins/nemethWord/__init__.py:811
+#: globalPlugins/nemethWord/__init__.py:730 globalPlugins/nemethWord/__init__.py:818
 msgid "Cannot read the equation at the cursor"
 msgstr "讀不到游標所在的數學式"
 
-#: globalPlugins/nemethWord/__init__.py:737 globalPlugins/nemethWord/__init__.py:848
+#: globalPlugins/nemethWord/__init__.py:744 globalPlugins/nemethWord/__init__.py:855
 msgid "replace the original equation"
 msgstr "換掉原本的數學式"
 
-#: globalPlugins/nemethWord/__init__.py:889
+#: globalPlugins/nemethWord/__init__.py:896
 msgid "The original equation was not found; it was not changed"
 msgstr "找不到原本的數學式，沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:964
+#: globalPlugins/nemethWord/__init__.py:971
 msgid "Cannot understand this expression; a termination indicator may be missing. The cursor is at the end"
 msgstr "看不懂這個式子，可能少了結束記號，游標在最後面"
 
-#: globalPlugins/nemethWord/__init__.py:1061 globalPlugins/nemethWord/__init__.py:1088 globalPlugins/nemethWord/__init__.py:1149 globalPlugins/nemethWord/__init__.py:1125
+#: globalPlugins/nemethWord/__init__.py:1068 globalPlugins/nemethWord/__init__.py:1095 globalPlugins/nemethWord/__init__.py:1156 globalPlugins/nemethWord/__init__.py:1132
 msgid "Cannot navigate this equation"
 msgstr "沒辦法瀏覽這個數學式"
 
-#: globalPlugins/nemethWord/__init__.py:1078
+#: globalPlugins/nemethWord/__init__.py:1085
 msgid "Cannot read Word"
 msgstr "讀不到 Word"
 
-#: globalPlugins/nemethWord/__init__.py:1139
+#: globalPlugins/nemethWord/__init__.py:1146
 msgid "Cannot read this MathType equation"
 msgstr "讀不到這個 MathType 算式"
 
-#: globalPlugins/nemethWord/__init__.py:805 globalPlugins/nemethWord/__init__.py:1117
+#: globalPlugins/nemethWord/__init__.py:812 globalPlugins/nemethWord/__init__.py:1124
 #, python-format
 msgid "Cannot read the equation at the cursor: %s"
 msgstr "讀不到游標所在的數學式：%s"
 
-#: globalPlugins/nemethWord/__init__.py:994
+#: globalPlugins/nemethWord/__init__.py:1001
 msgid "Changing the equation in Word failed"
 msgstr "修改 Word 失敗"
 
-#: globalPlugins/nemethWord/__init__.py:994
+#: globalPlugins/nemethWord/__init__.py:1001
 msgid "Inserting into Word failed"
 msgstr "插入 Word 失敗"
 
-#: globalPlugins/nemethWord/__init__.py:1002
+#: globalPlugins/nemethWord/__init__.py:1009
 msgid "; make sure the input format of Word equations is LaTeX"
 msgstr "，請確認 Word 方程式的輸入格式是 LaTeX"
 
-#: globalPlugins/nemethWord/__init__.py:1003
+#: globalPlugins/nemethWord/__init__.py:1010
 msgid "; press Ctrl+Z to get the original equation back"
 msgstr "；按 Ctrl+Z 可以拿回原本的數學式"
 
 #. Translators: %s is "Inserted" or "Changed".
-#: globalPlugins/nemethWord/__init__.py:1021
+#: globalPlugins/nemethWord/__init__.py:1028
 msgid "It cannot be spoken"
 msgstr "但念不出來"
 
-#: globalPlugins/nemethWord/__init__.py:759 globalPlugins/nemethWord/__init__.py:865
+#: globalPlugins/nemethWord/__init__.py:766 globalPlugins/nemethWord/__init__.py:872
 msgid "Not changed"
 msgstr "沒有改"
 
-#: globalPlugins/nemethWord/__init__.py:892
+#: globalPlugins/nemethWord/__init__.py:899
 #, python-format
 msgid "The equation was not changed: %s"
 msgstr "沒有修改：%s"
 
-#: globalPlugins/nemethWord/__init__.py:892
+#: globalPlugins/nemethWord/__init__.py:899
 #, python-format
 msgid "Nothing was inserted: %s"
 msgstr "沒有插入：%s"
 
-#: globalPlugins/nemethWord/__init__.py:957
+#: globalPlugins/nemethWord/__init__.py:964
 msgid "; the cursor is at the start of that row"
 msgstr "，游標在那一列開頭"
 
 #. Translators: %d is the number of the braille cell, counted from the start.
-#: globalPlugins/nemethWord/__init__.py:963
+#: globalPlugins/nemethWord/__init__.py:970
 #, python-format
 msgid "Cannot understand cell %d; the cursor is before that cell"
 msgstr "看不懂第 %d 方，游標在那一方前面"
 
-#: globalPlugins/nemethWord/__init__.py:972
+#: globalPlugins/nemethWord/__init__.py:979
 #, python-format
 msgid "%s; the equation was not changed"
 msgstr "%s，沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:972
+#: globalPlugins/nemethWord/__init__.py:979
 #, python-format
 msgid "%s; nothing was inserted"
 msgstr "%s，沒有插入"
 
-#: globalPlugins/nemethWord/__init__.py:981
+#: globalPlugins/nemethWord/__init__.py:988
 msgid "Cannot understand this expression (a termination indicator may be missing); the equation was not changed"
 msgstr "看不懂這個式子（可能少了結束記號），沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:983
+#: globalPlugins/nemethWord/__init__.py:990
 msgid "Cannot understand this expression (a termination indicator may be missing); nothing was inserted"
 msgstr "看不懂這個式子（可能少了結束記號），沒有插入"
 
 #. Translators: %s is a LaTeX command Word left as text, e.g. \overrightarrow.
-#: globalPlugins/nemethWord/__init__.py:1001
+#: globalPlugins/nemethWord/__init__.py:1008
 msgid "Word did not turn it into an equation"
 msgstr "Word 沒有轉成數學式"
 
 #. Translators: %s is "Inserted" or "Changed".
-#: globalPlugins/nemethWord/__init__.py:1021
+#: globalPlugins/nemethWord/__init__.py:1028
 #, python-format
 msgid "%s, but it cannot be spoken"
 msgstr "%s，但念不出來"
 
-#: globalPlugins/nemethWord/__init__.py:763
+#: globalPlugins/nemethWord/__init__.py:770
 msgid "Word did not regain focus; the equation was not changed"
 msgstr "Word 沒有回到前面，沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:764
+#: globalPlugins/nemethWord/__init__.py:771
 msgid "Word did not regain focus; nothing was inserted"
 msgstr "Word 沒有回到前面，沒有插入"
 
-#: globalPlugins/nemethWord/__init__.py:869
+#: globalPlugins/nemethWord/__init__.py:876
 msgid "LibreOffice did not regain focus; the equation was not changed"
 msgstr "LibreOffice 沒有回到前面，沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:870
+#: globalPlugins/nemethWord/__init__.py:877
 msgid "LibreOffice did not regain focus; nothing was inserted"
 msgstr "LibreOffice 沒有回到前面，沒有插入"
 
-#: globalPlugins/nemethWord/__init__.py:977
+#: globalPlugins/nemethWord/__init__.py:984
 #, python-format
 msgid "Cannot understand cell %d; the equation was not changed"
 msgstr "看不懂第 %d 方，沒有修改"
 
-#: globalPlugins/nemethWord/__init__.py:978
+#: globalPlugins/nemethWord/__init__.py:985
 #, python-format
 msgid "Cannot understand cell %d; nothing was inserted"
 msgstr "看不懂第 %d 方，沒有插入"
 
 #. Translators: %s is a LaTeX command Word left as text, e.g. \overrightarrow.
-#: globalPlugins/nemethWord/__init__.py:1001
+#: globalPlugins/nemethWord/__init__.py:1008
 #, python-format
 msgid " (%s left over)"
 msgstr "（留下 %s）"
@@ -392,7 +392,7 @@ msgstr "第 %d 列括號外面還有東西，只有第一列可以"
 
 #. Translators: %s lists how many entries each row has, e.g. "2, 3".
 #. Translators: an add-on name in quotes.
-#: globalPlugins/nemethWord/multiline.py:204 globalPlugins/nemethWord/report.py:164 globalPlugins/nemethWord/report.py:245 globalPlugins/nemethWord/selftest.py:153 globalPlugins/nemethWord/settings.py:97
+#: globalPlugins/nemethWord/multiline.py:204 globalPlugins/nemethWord/report.py:164 globalPlugins/nemethWord/report.py:245 globalPlugins/nemethWord/selftest.py:153 globalPlugins/nemethWord/settings.py:102
 msgctxt "list"
 msgid ", "
 msgstr "、"
@@ -540,8 +540,8 @@ msgstr "Word 使用 UI Automation：%s"
 
 #: globalPlugins/nemethWord/report.py:239
 #, python-format
-msgid "Settings: read MathType %s (active %s), read LibreOffice %s"
-msgstr "設定：讀 MathType %s（使用中 %s），讀 LibreOffice %s"
+msgid "Settings: read MathType %s (active %s), read EQ fields %s, read LibreOffice %s"
+msgstr "設定：讀 MathType %s（使用中 %s），讀 EQ 欄位 %s，讀 LibreOffice %s"
 
 #: globalPlugins/nemethWord/report.py:245
 #, python-format
@@ -654,41 +654,46 @@ msgstr "。還不會處理的：%s"
 msgid " and more"
 msgstr "等"
 
-#: globalPlugins/nemethWord/settings.py:28
+#: globalPlugins/nemethWord/settings.py:29
 msgid "LibreOffice Math Reader"
 msgstr "LibreOffice 數學式朗讀"
 
-#: globalPlugins/nemethWord/settings.py:29
+#: globalPlugins/nemethWord/settings.py:30
 msgid "MathType Reader"
 msgstr "MathType 數學式朗讀"
 
-#: globalPlugins/nemethWord/settings.py:112
+#: globalPlugins/nemethWord/settings.py:117
 msgid "The old add-ons will be removed when NVDA restarts. Restart NVDA now?"
 msgstr "舊的附加元件會在重新啟動 NVDA 後移除。要現在重新啟動 NVDA 嗎？"
 
 #. Translators: an add-on name in quotes.
-#: globalPlugins/nemethWord/settings.py:97
+#: globalPlugins/nemethWord/settings.py:102
 #, python-format
 msgid "“%s”"
 msgstr "「%s」"
 
 #. Translators: %s is the names of the old add-ons.
-#: globalPlugins/nemethWord/settings.py:101
+#: globalPlugins/nemethWord/settings.py:106
 #, python-format
 msgid "Already included in Nemeth Math: %s. The old add-ons no longer need to be installed, and having both may cause conflicts. Remove the old add-ons? NVDA must be restarted afterwards."
 msgstr "%s已經併進「Nemeth 數學式」，不用再另外裝。兩個一起裝可能互相干擾，要移除舊的附加元件嗎？移除後要重新啟動 NVDA。"
 
-#: globalPlugins/nemethWord/settings.py:48
+#: globalPlugins/nemethWord/settings.py:49
 msgid "Read &MathType equations in Word"
 msgstr "讀 Word 裡的 MathType 算式(&M)"
 
-#: globalPlugins/nemethWord/settings.py:50
+#. Translators: EQ fields are an old Word way of typing fractions, roots and so on (Insert > Field > Eq).
+#: globalPlugins/nemethWord/settings.py:52
+msgid "Read &EQ field equations in Word"
+msgstr "讀 Word 的 EQ 欄位算式(&E)"
+
+#: globalPlugins/nemethWord/settings.py:54
 msgid "Read equations in &LibreOffice Writer"
 msgstr "讀 LibreOffice Writer 的數學式(&L)"
 
-#: globalPlugins/nemethWord/settings.py:53
-msgid "The MathType setting takes effect immediately; the LibreOffice setting takes effect the next time you open the document. With MathType reading off, NVDA+Alt+W can still edit MathType equations."
-msgstr "MathType 的設定立刻生效；LibreOffice 的設定在重新開啟文件後生效。關掉後仍然可以用 NVDA+Alt+W 修改 MathType 算式。"
+#: globalPlugins/nemethWord/settings.py:57
+msgid "The MathType and EQ field settings take effect immediately; the LibreOffice setting takes effect the next time you open the document. With MathType reading off, NVDA+Alt+W can still edit MathType equations."
+msgstr "MathType、EQ 欄位的設定立刻生效；LibreOffice 的設定在重新開啟文件後生效。關掉讀 MathType 後仍然可以用 NVDA+Alt+W 修改 MathType 算式。"
 
 #: globalPlugins/nemethWord/updater.py:102 globalPlugins/nemethWord/updater.py:107
 msgid "Nemeth Math has a new version"

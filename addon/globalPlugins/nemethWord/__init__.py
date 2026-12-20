@@ -451,7 +451,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		wx.CallLater(4000, self._askRemoveOld)
 
 	def _applySettings(self):
-		"""讀 MathType 算式：照設定換上或拿掉（舊的 MathType 數學式朗讀還在時讓它做，不要兩個一起換）"""
+		"""讀 MathType 算式、EQ 欄位：照設定換上或拿掉（舊的 MathType 數學式朗讀還在時讓它做，不要兩個一起換）"""
 		try:
 			from . import mathtype
 
@@ -464,6 +464,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				mathtype.installed(), settings.get("readLibreOffice")))
 		except Exception:
 			log.exception("nemethWord: MathType reading")
+		try:
+			from .mathtype import uiaword
+
+			uiaword.setEq(settings.get("readEqField"))
+			log.info("nemethWord: EQ field reading %s" % settings.get("readEqField"))
+		except Exception:
+			log.exception("nemethWord: EQ field reading")
 
 	def _askRemoveOld(self):
 		try:
