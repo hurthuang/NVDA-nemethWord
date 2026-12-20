@@ -15,6 +15,8 @@ from logHandler import log
 _START, _END = UIAHandler.TextPatternRangeEndpoint_Start, UIAHandler.TextPatternRangeEndpoint_End
 CACHE_SECONDS = 30  # 同一個物件多久內不重轉（改了算式最晚這麼久後念新的）
 _cache = {}
+# MathType、Microsoft 方程式 3.0（舊考卷很多；Word 2018 起不能編輯，但物件還在）
+PROG_IDS = ("Equation.DSMT", "Equation.3")
 
 
 def isEmbedField(obj):
@@ -42,7 +44,7 @@ def mathTypeShape(docObj, element):
 		return doc, None
 	shape = shapes(1)
 	try:
-		if shape.OLEFormat.ProgID.startswith("Equation.DSMT"):
+		if shape.OLEFormat.ProgID.startswith(PROG_IDS):
 			return doc, shape
 	except Exception:
 		pass

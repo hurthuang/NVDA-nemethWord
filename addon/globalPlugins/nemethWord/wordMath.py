@@ -464,13 +464,13 @@ class MathTypeObject:
 
 def _isMathType(shape):
 	try:
-		return str(shape.OLEFormat.ProgID).startswith("Equation.DSMT")
+		return str(shape.OLEFormat.ProgID).startswith(("Equation.DSMT", "Equation.3"))
 	except Exception:
 		return False
 
 
 def _mathTypeAt(doc, pos, after=False):
-	"""pos 所在的 MathType 物件；after：也算緊接在左邊的（游標在物件右邊）"""
+	"""pos 所在的 MathType（或方程式 3.0）物件；after：也算緊接在左邊的（游標在物件右邊）"""
 	shapes = doc.Range(pos, pos).Paragraphs.Item(1).Range.InlineShapes
 	left = None
 	for i in range(1, shapes.Count + 1):

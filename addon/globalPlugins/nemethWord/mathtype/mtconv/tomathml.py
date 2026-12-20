@@ -138,6 +138,32 @@ class Converter:
 			elif n.kind == "line":
 				out.extend(self.line(n))
 			i += 1
+		return self.prescripts(out)
+
+	def prescripts(self, items):
+		"""前置上下標的 {BASE} 換成後面那一個；後面沒有東西（方程式 3.0 的 √((−4)²) 有人這樣打）就套在前面那個"""
+		out = []
+		k = 0
+		while k < len(items):
+			it = items[k]
+			if it.kind == "prescript" and k + 1 < len(items):
+				out.append(Item(it.xml.replace("{BASE}", items[k + 1].xml, 1), "script"))
+				k += 2
+				continue
+			if it.kind == "prescript" and out and isinstance(it.text, tuple):
+				sel, lo, hi = it.text
+				base = self.takeBase(out)
+				if sel == tmSUB:
+					xml = "<msub>%s%s</msub>" % (base, lo)
+				elif sel == tmSUP:
+					xml = "<msup>%s%s</msup>" % (base, hi)
+				else:
+					xml = "<msubsup>%s%s%s</msubsup>" % (base, lo, hi)
+				out.append(Item(xml, "script"))
+				k += 1
+				continue
+			out.append(it)
+			k += 1
 		return out
 
 	# ── 字元 ──
@@ -250,9 +276,9 @@ class Converter:
 		if sel in (tmSUB, tmSUP, tmSUBSUP):
 			lo = self.slot(sub(0)) if sel != tmSUP else None
 			hi = self.slot(sub(1)) if sel != tmSUB else None
-			if var & 1:  # 前置上下標：套在後面那個東西
+			if var & 1:  # 前置上下標：套在後面那個東西（後面沒有東西時當一般上下標，見 objects）
 				out.append(Item("<mmultiscripts>%s<mprescripts/>%s%s</mmultiscripts>"
-					% ("{BASE}", lo or "<none/>", hi or "<none/>"), "prescript"))
+					% ("{BASE}", lo or "<none/>", hi or "<none/>"), "prescript", (sel, lo, hi)))
 				return
 			base = self.takeBase(out)
 			if sel == tmSUB:

@@ -52,7 +52,28 @@ def _module():
 	return mod
 
 
-_state = None  # (原本的 mathType 模組, UIA 復原函式)
+_state = None  # (原本的 mathType 模組, 復原函式清單)
+
+
+def _patchObjectModel():
+	"""Word 物件模型路線：NVDA 只把 ProgID 是 Equation.DSMT 的物件當數學式交給 mathType 模組。
+	Microsoft 方程式 3.0（Equation.3）的 Equation Native 也讀得懂，讓 NVDA 一樣交過來。回傳復原用的函式"""
+	from NVDAObjects.window import winword
+
+	cls = winword.WordDocumentTextInfo
+	orig = cls._normalizeControlField
+
+	def _normalizeControlField(self, field, *args, **kwargs):
+		if str(field.get("progid", "")).startswith("Equation.3"):
+			field["progid"] = "Equation.DSMT4"
+		return orig(self, field, *args, **kwargs)
+
+	cls._normalizeControlField = _normalizeControlField
+
+	def unpatch():
+		cls._normalizeControlField = orig
+
+	return unpatch
 
 
 def install():
@@ -62,27 +83,31 @@ def install():
 		return
 	old = sys.modules.get("mathType")
 	sys.modules["mathType"] = _module()
-	unpatch = None
+	unpatches = []
 	try:
 		from . import uiaword
 
-		unpatch = uiaword.patch(getMathMl)
+		unpatches.append(uiaword.patch(getMathMl))
 	except Exception:
 		log.exception("nemethWord: MathType UIA Word support")
-	_state = (old, unpatch)
+	try:
+		unpatches.append(_patchObjectModel())
+	except Exception:
+		log.exception("nemethWord: Equation 3.0 Word object model support")
+	_state = (old, unpatches)
 
 
 def uninstall():
 	global _state
 	if _state is None:
 		return
-	old, unpatch = _state
+	old, unpatches = _state
 	_state = None
-	if unpatch:
+	for unpatch in reversed(unpatches):
 		try:
 			unpatch()
 		except Exception:
-			log.exception("nemethWord: MathType UIA unpatch")
+			log.exception("nemethWord: MathType unpatch")
 	cur = sys.modules.get("mathType")
 	if getattr(cur, "mathTypeReader", False):
 		if old is not None:
