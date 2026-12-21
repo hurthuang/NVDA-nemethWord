@@ -1,4 +1,4 @@
-# Nemeth 數學式（nemethWord）：在 Word、LibreOffice 用 Nemeth 點字寫數學式、讀數學式（測試版）
+# Nemeth 數學式（nemethWord）：在 Word、LibreOffice 用 Nemeth 點字寫數學式、讀數學式
 
 給視障學生在 Word 作答用的 NVDA 附加元件。學生用點字打 Nemeth 數學式，附加元件把它變成 Word 原生的數學式；老師直接看到一般的數學式，不用懂點字。LibreOffice Writer 也可以用（見「LibreOffice Writer」一節）。
 
@@ -10,7 +10,7 @@
 
 > 這兩個朗讀功能原本是另外兩個附加元件「LibreOffice 數學式朗讀」「MathType 數學式朗讀」，2026-12 併進來。裝了這一版之後請移除舊的，見「從 LibreOffice 數學式朗讀換過來」。
 
-> 這是測試版（beta）。只在少數電腦上試過，請先存檔再用；遇到問題歡迎回報。
+> 在 Microsoft 365、Office 2024 的 Word 與 LibreOffice Writer 26 試過。遇到問題歡迎回報（見「回報問題」）。
 
 ## 需求
 
