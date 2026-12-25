@@ -111,6 +111,11 @@ NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
 
 其中一個出問題時可以只關掉那一個，其他功能照常。
 
+「檢查數學點字設定」按鈕：檢查點字顯示器上的數學是不是 Nemeth，不是的話可以直接改。有接點字顯示器（或開著點字檢視器）時，NVDA 啟動後也會自動檢查，有問題才問；選「維持現狀」就不再問。會檢查兩件事：
+
+- **NVDA 的數學點字設定**：預設是「自動」，中文介面會選到 ASCIIMath，不是 Nemeth。選「改成 Nemeth」立刻生效（跟在 NVDA 設定 → 數學裡改一樣）。
+- **Access8Math**：啟用時會接管數學的語音、點字和互動瀏覽，點字可能是空的。可以只把點字和互動瀏覽改用 NVDA 內建的 MathCAT（立刻生效，語音和其他功能不變），或停用 Access8Math（要重新啟動 NVDA）。
+
 介面語言跟著 NVDA 的語言：NVDA 是中文（台灣）時是中文，其他語言是英文。
 
 ## 從 LibreOffice 數學式朗讀換過來
@@ -119,7 +124,7 @@ NVDA 選單 → 偏好 → 設定 →「Nemeth 數學式」：
 
 ## 跟其他附加元件一起用
 
-- **Access8Math**：念出、點字、互動用 NVDA 設定裡選的數學提供者；裝了 Access8Math 就由它念（MathType、LibreOffice 的數學式也是）。
+- **Access8Math**：念出、點字、互動用 NVDA 設定裡選的數學提供者；裝了 Access8Math 就由它念（MathType、LibreOffice 的數學式也是）。點字不正常時見上面「設定」的「檢查數學點字設定」。
 - **豪點輸入法**：輸入框開著時會暫停豪點，關掉輸入框後豪點照原本的模式繼續。舊版豪點沒有暫停功能，會暫時把它關掉、關掉輸入框後再開回來；認不得的版本只會提醒先關掉豪點。
 - **點字輸入法助手**：輸入框開著時會暫停它的鍵盤六點輸入（組到一半的注音會清掉），關掉輸入框後恢復。
 - **PC Keyboard Braille Input**：可以直接在輸入框裡打。
@@ -171,6 +176,8 @@ The interface follows NVDA's language: Traditional Chinese when NVDA is set to C
 Braille rules: the add-on was written for students in Taiwan, who use the Nemeth Code (BANA 2022) on its own. Nemeth embedded in UEB text (the opening and closing Nemeth indicators) is not handled, and other details may differ from US practice. Reports of such differences are very welcome, in English.
 
 The two readers were the separate add-ons "LibreOffice Math Reader" (libreofficeMath) and "MathType Reader"; remove them after installing this one (the add-on offers to do it). Each reader can be turned off under NVDA menu → Preferences → Settings → "Nemeth Math".
+
+If math on your braille display is not in Nemeth (NVDA picks the code from its language by default, and Access8Math takes over math braille when it is enabled), the add-on asks once whether to change it. You can check again with "Check math braille settings..." on the same settings page.
 
 To report a problem: NVDA menu → Tools → "Nemeth Math: report a problem". It saves a zip on the desktop (versions, settings and the nemethWord-related part of the NVDA log; the current document only if you tick the box) and copies it to the clipboard. Attach it to an [issue](https://github.com/hurthuang/NVDA-nemethWord/issues).
 

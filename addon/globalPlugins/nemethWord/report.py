@@ -230,6 +230,12 @@ def versionText():
 	lines.append(_("Math: speech %s, braille %s, interaction %s") % (
 		_name(mathPres.speechProvider), _name(mathPres.brailleProvider), _name(mathPres.interactionProvider)))
 	try:
+		from . import mathbraille
+
+		lines.append(mathbraille.reportLine())
+	except Exception:
+		pass
+	try:
 		lines.append(_("Word uses UI Automation: %s") % config.conf["UIA"]["allowInMSWord"])
 	except Exception:
 		pass

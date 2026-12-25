@@ -22,6 +22,7 @@ SPEC = {
 	"readMathType": "boolean(default=True)",
 	"readLibreOffice": "boolean(default=True)",
 	"readEqField": "boolean(default=True)",
+	"keepMathBraille": "string(default=\"\")",
 }
 
 # 已經併進來的附加元件：ID → 名稱
@@ -56,6 +57,14 @@ class NemethSettingsPanel(SettingsPanel):
 		h.addItem(wx.StaticText(self, label=(
 			_("The MathType and EQ field settings take effect immediately; the LibreOffice setting takes effect the next time you open the document. "
 			"With MathType reading off, NVDA+Alt+W can still edit MathType equations."))))
+		# Translators: button: checks whether equations are shown in Nemeth on the braille display.
+		self.checkBraille = h.addItem(wx.Button(self, label=_("Check math &braille settings...")))
+		self.checkBraille.Bind(wx.EVT_BUTTON, self._onCheckBraille)
+
+	def _onCheckBraille(self, evt):
+		from . import mathbraille
+
+		mathbraille.check(manual=True, parent=self)
 
 	def onSave(self):
 		config.conf[SECTION]["readMathType"] = self.readMathType.IsChecked()

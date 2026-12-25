@@ -31,7 +31,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import libreoffice, multiline, report, selftest, settings, updater, wordMath
+from . import libreoffice, mathbraille, multiline, report, selftest, settings, updater, wordMath
 
 addonHandler.initTranslation()
 
@@ -477,8 +477,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			settings.askRemoveOld()
 		except Exception:
 			log.exception("nemethWord: old add-ons")
+		# 接在後面問，兩個對話框不會同時出現
+		mathbraille.start()
 
 	def terminate(self):
+		try:
+			mathbraille.stop()
+		except Exception:
+			log.exception("nemethWord: stop math braille check")
 		if self._decide is not None:
 			try:
 				self._decide.unregister(self._decideGesture)
