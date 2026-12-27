@@ -35,7 +35,7 @@ COMMA = "⠠"
 CONTRACTED_COMMA = "⠪"
 PRIME = "⠄"
 DECIMAL = "⠨"
-PUNCT_INDICATOR = "⠸⠲"
+PUNCT_INDICATORS = ("⠸⠲", "⠸⠒")  # 句點、冒號
 
 LETTERS = set("⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠅⠇⠍⠝⠕⠏⠟⠗⠎⠞⠥⠧⠺⠭⠽⠵")
 DIGITS = set("⠴⠂⠆⠒⠲⠢⠖⠶⠦⠔")
@@ -238,10 +238,10 @@ class LevelNormalizer:
 					out.append(c)
 					i += 1
 					continue
-				if s.startswith(PUNCT_INDICATOR, i):
+				if s.startswith(PUNCT_INDICATORS, i):
 					set_level([])
-					out.append(PUNCT_INDICATOR)
-					i += len(PUNCT_INDICATOR)
+					out.append(s[i:i + 2])
+					i += 2
 					continue
 				# 縮寫逗號保持層級（§14.7）
 				if c == CONTRACTED_COMMA:

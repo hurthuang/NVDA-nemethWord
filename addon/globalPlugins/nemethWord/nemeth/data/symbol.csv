@@ -24,7 +24,7 @@ latex,code,symbol,nemeth,source,priority,ingore-braille-space
 7,00037,7,⠶,self,1,True
 8,00038,8,⠦,self,1,True
 9,00039,9,⠔,self,1,True
-:,0003A,:,⠐⠂,self2,1,True
+:,0003A,:,⠸⠒,self2,1,True
 ;,0003B,;,⠸⠆,self2,1,True
 <,0003C,<,⠀⠐⠅⠀,self,1,True
 =,0003D,=,⠀⠨⠅⠀,self,1,True
