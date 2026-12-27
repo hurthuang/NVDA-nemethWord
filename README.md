@@ -32,6 +32,17 @@ NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要
 | NVDA+Alt+Shift+W | 念出游標所在的數學式；按兩下進入數學式瀏覽 |
 | NVDA+Alt+M | 在 Word 裡，游標在數學式上時進入數學式互動（不在數學式上時照 NVDA 原本的功能） |
 
+手不想離開點字顯示器時，可以用點字顯示器的點字鍵盤：
+
+| 點字顯示器 | 功能 |
+|---|---|
+| 空白＋點 3456 | 同 NVDA+Alt+W：打開輸入框（輸入或修改） |
+| 空白＋點 146 | 同 NVDA+Alt+Shift+W：念出數學式；按兩下進入瀏覽 |
+
+- 只在 Word 和 LibreOffice Writer 裡有作用，在其他程式照點字顯示器原本的功能。
+- 用一般鍵盤模擬點字時（點字輸入法助手、豪點輸入法）不接管，照它們原本的功能；豪點在縮點模式時，點字顯示器的空白＋點也照樣是打字。
+- 點字顯示器要有點字鍵盤（八個點字鍵和空白鍵）。
+
 快速鍵可以在 NVDA 的「輸入手勢」裡修改（類別「Nemeth 數學式」）。
 
 讀數學式不用按快速鍵：游標經過數學式時 NVDA 會念出、點字顯示器顯示 Nemeth（照 NVDA 的數學點字設定）。
@@ -164,7 +175,7 @@ nemethWord 依 GNU General Public License version 2 授權，全文見 `addon/CO
 
 Nemeth Math (nemethWord) is an NVDA add-on for blind students writing math in Microsoft Word and LibreOffice Writer:
 
-- **Write**: press NVDA+Alt+W, type Nemeth braille (with the braille keys of a braille display, or with F D S J K L on the keyboard), press Enter; it becomes a native Word equation or a LibreOffice Math object, so sighted teachers see ordinary print math. With the cursor on an equation, NVDA+Alt+W edits it. Systems of equations and matrices are typed one row per line (Ctrl+Enter; on a braille display, dots 7+8). NVDA+Alt+Shift+W speaks the equation at the cursor; press it twice to navigate.
+- **Write**: press NVDA+Alt+W, type Nemeth braille (with the braille keys of a braille display, or with F D S J K L on the keyboard), press Enter; it becomes a native Word equation or a LibreOffice Math object, so sighted teachers see ordinary print math. With the cursor on an equation, NVDA+Alt+W edits it. Systems of equations and matrices are typed one row per line (Ctrl+Enter; on a braille display, dots 7+8). NVDA+Alt+Shift+W speaks the equation at the cursor; press it twice to navigate. On a braille display with a braille keyboard, space+dots 3-4-5-6 and space+dots 1-4-6 do the same two things, only in Word and LibreOffice Writer.
 - **Read MathType equations in Word**: NVDA 2026 is 64-bit and can no longer load MathType's 32-bit library, so NVDA skips MathType equations. This add-on reads the equation data itself (no MathType needed) and hands MathML to NVDA's MathCAT for speech, braille and NVDA+Alt+M navigation. Old Microsoft Equation 3.0 objects, common in older documents (Word can no longer edit them), are read the same way. NVDA+Alt+W on a MathType or Equation 3.0 equation replaces it with a Word equation (Ctrl+Z restores it). Word equations cannot be inserted in .doc / compatibility-mode documents; save as .docx first.
 - **Read Word EQ fields** (the old field way of typing fractions, roots, overlines and systems of equations, common in older exams), which NVDA otherwise announces only as "eq". Read only; needs Word through UI Automation (NVDA's default).
 - **Read LibreOffice Writer formulas** (speech, braille, NVDA+Alt+M), which NVDA otherwise announces only as "object".

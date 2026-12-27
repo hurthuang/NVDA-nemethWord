@@ -687,7 +687,35 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		focus = api.getFocusObject()
 		return focus if libreoffice.inWriter(focus) else None
 
-	@script(description=_("Types a Nemeth equation in Word or LibreOffice Writer"), gesture="kb:NVDA+alt+w")
+	def getScript(self, gesture):
+		"""點字顯示器的空白＋點 3456、空白＋點 146：只在 Word／Writer 接管，其他時候回 None，照原本的功能。
+		使用者在「輸入手勢」自己指定的不經過這裡（NVDA 先比對使用者的手勢表）。"""
+		found = super().getScript(gesture)
+		if found and isinstance(gesture, BrailleInputGesture):
+			try:
+				if not self._ownsBrailleShortcut(gesture):
+					return None
+			except Exception:
+				log.exception("nemethWord: braille shortcut")
+				return None
+		return found
+
+	def _ownsBrailleShortcut(self, gesture):
+		# 點字輸入法助手用鍵盤模擬的點字（來源是 noBraille）：這兩組在那裡是 Delete、向下鍵
+		if getattr(gesture, "source", None) == "noBraille":
+			return False
+		# 豪點的縮點模式：空白＋點是打字（聲調）
+		p = _sixdPlugin()
+		if p and not getattr(p, "_paused_by", None):
+			suodian = getattr(sys.modules.get(type(p).__module__), "MODE_SUODIAN", None)
+			if suodian is not None and getattr(p, "_mode", None) == suodian:
+				return False
+		return bool(self._inWord() or self._inLibreOffice())
+
+	@script(
+		description=_("Types a Nemeth equation in Word or LibreOffice Writer"),
+		gestures=("kb:NVDA+alt+w", "bk:space+dot3+dot4+dot5+dot6"),
+	)
 	def script_inputNemeth(self, gesture):
 		log.info("nemethWord: NVDA+Alt+W %s" % (list(getattr(gesture, "normalizedIdentifiers", ())),))
 		# 輸入框已經開著（焦點可能在輸入框裡，不在 Word）：叫回前面就好
@@ -1073,7 +1101,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: interact")
 			ui.message(_("Cannot navigate this equation"))
 
-	@script(description=_("Speaks the equation at the cursor; press twice to navigate it"), gesture="kb:NVDA+alt+shift+w")
+	@script(
+		description=_("Speaks the equation at the cursor; press twice to navigate it"),
+		gestures=("kb:NVDA+alt+shift+w", "bk:space+dot1+dot4+dot6"),
+	)
 	def script_readMath(self, gesture):
 		focus = self._inWord()
 		if not focus:
