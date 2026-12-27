@@ -31,7 +31,7 @@ import ui
 from logHandler import log
 from scriptHandler import getLastScriptRepeatCount, script
 
-from . import libreoffice, mathbraille, multiline, report, selftest, settings, updater, wordMath
+from . import braillebox, libreoffice, mathbraille, multiline, report, selftest, settings, updater, wordMath
 
 addonHandler.initTranslation()
 
@@ -212,13 +212,22 @@ class NemethDialog(wx.Dialog):
 		sizer.Add(label, 0, wx.ALL, 8)
 		# 預設一行；聯立方程式、矩陣每一列打一行，Ctrl+Enter 換行時輸入框跟著變高
 		self.edit = wx.TextCtrl(self, style=wx.TE_MULTILINE)
-		# 字放大（低視力學生也看得到）；點字用 Segoe UI Symbol，它有完整的點字字元
+		# 字放大（低視力學生也看得到）
 		label.SetFont(wx.Font(16, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
-		self.edit.SetFont(wx.Font(32, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL,
-			faceName="Segoe UI Symbol"))
+		# 一行的方數照點字顯示器，游標畫成點 7、8
+		cells = braillebox.currentLineCells()
+		self._editWidth = braillebox.setup(self.edit, cells)
+		self._caret = None
+		try:
+			self._caret = braillebox.DotsCaret(self.edit, braillebox.cursorDots())
+		except Exception:
+			log.exception("nemethWord: dots caret")  # 用原本的直線游標
+		log.info("nemethWord: input box %d cells per line, %s %d pt" % (
+			cells, self.edit.GetFont().GetFaceName(), self.edit.GetFont().GetPointSize()))
 		self._lineH = self.edit.GetCharHeight()
 		self._shownLines = 0
-		sizer.Add(self.edit, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+		# 不跟著說明文字變寬（wx.EXPAND），不然一行的方數就不對了
+		sizer.Add(self.edit, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 		self._fitLines(1)
 		self.SetSizerAndFit(sizer)
 		self.edit.Bind(wx.EVT_TEXT, lambda e: (e.Skip(), wx.CallAfter(self._fitLines)))
@@ -354,10 +363,21 @@ class NemethDialog(wx.Dialog):
 		if n == self._shownLines:
 			return
 		self._shownLines = n
-		self.edit.SetMinSize((self.FromDIP(900), self._lineH * n + self.FromDIP(10)))
+		self.edit.SetMinSize((self._editWidth, self._lineH * n + self.FromDIP(10)))
 		if self.GetSizer():
 			self.GetSizer().Layout()
 			self.Fit()
+
+	# wx 的 PositionToXY／XYToPosition 把太長折行的也算一行；我們要的是 Ctrl+Enter 分的行。
+	# 位置裡換行算 2（\r\n），GetRange、GetValue 給的是 \n
+	def _rowAt(self, pos):
+		"""位置 → (第幾列, 那一列的第幾方)，都從 0 算"""
+		rows = self.edit.GetRange(0, pos).replace("\r", "").split("\n")
+		return len(rows) - 1, len(rows[-1])
+
+	@staticmethod
+	def _posOf(lines, row, col):
+		return sum(len(l) + 2 for l in lines[:row]) + col
 
 	def onEnterKey(self, evt):
 		# Enter 送出；Ctrl+Enter 換行（聯立方程式、矩陣的下一列）
@@ -368,12 +388,12 @@ class NemethDialog(wx.Dialog):
 			value = self.edit.GetValue()
 			if value.count("\n") == before.count("\n"):
 				# WriteText 沒插進去（2026-12-12 實測）：整個重設
-				ok, x, y = self.edit.PositionToXY(pos)
+				y, x = self._rowAt(pos)
 				lines = before.split("\n")
-				if ok and y < len(lines):
+				if y < len(lines):
 					lines[y:y + 1] = [lines[y][:x], lines[y][x:]]
 					self.edit.SetValue("\n".join(lines))
-					self.edit.SetInsertionPoint(self.edit.XYToPosition(0, y + 1))
+					self.edit.SetInsertionPoint(self._posOf(lines, y + 1, 0))
 				else:
 					self.edit.SetValue(before + "\n")
 					self.edit.SetInsertionPointEnd()
@@ -382,9 +402,9 @@ class NemethDialog(wx.Dialog):
 			log.info("nemethWord: new line, multiline %s style %#x, %d lines %r" % (
 				self.edit.IsMultiLine(), style & 0xFFFFFFFF, self.edit.GetNumberOfLines(), value))
 			self._fitLines()
-			ok, x, y = self.edit.PositionToXY(self.edit.GetInsertionPoint())
+			y, x = self._rowAt(self.edit.GetInsertionPoint())
 			# Translators: spoken after Ctrl+Enter: the line the cursor is now on.
-			ui.message(_("line %d") % ((y + 1) if ok else value.count("\n") + 1))
+			ui.message(_("line %d") % (y + 1))
 			return
 		self.onEnter()
 
@@ -406,7 +426,7 @@ class NemethDialog(wx.Dialog):
 					raw = lines[y]
 					lead = len(raw) - len(raw.lstrip(BLANK))
 					x = lead + col - 1 if col else lead
-					self.edit.SetInsertionPoint(self.edit.XYToPosition(max(0, min(x, len(raw))), y))
+					self.edit.SetInsertionPoint(self._posOf(lines, y, max(0, min(x, len(raw)))))
 				else:
 					self.edit.SetInsertionPointEnd()
 				ui.message(msg)
