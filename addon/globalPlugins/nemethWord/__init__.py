@@ -50,7 +50,8 @@ _MATH_GESTURE = inputCore.normalizeGestureIdentifier("kb:NVDA+alt+m")
 BLANK = "⠀"
 _INVISIBLE_RE = re.compile("[\u2061-\u2064]")  # 函數套用、隱形乘號、隱形逗號、隱形加號
 # 六點鍵：F D S J K L = 1 2 3 4 5 6
-SIX_KEYS = {ord("F"): 0x01, ord("D"): 0x02, ord("S"): 0x04, ord("J"): 0x08, ord("K"): 0x10, ord("L"): 0x20}
+SIX_KEYS = {ord("F"): 0x01, ord("D"): 0x02, ord("S"): 0x04, ord("J"): 0x08, ord("K"): 0x10, ord("L"): 0x20,
+	ord("A"): 0x40, ord(";"): 0x80}  # 點 7 刪前一方、點 8 送出、點 7＋8 換行，跟點字顯示器一樣
 
 
 def _done(edit):
@@ -234,7 +235,6 @@ class NemethDialog(wx.Dialog):
 		self.edit.Bind(wx.EVT_KEY_DOWN, self.onKeyDown)
 		self.edit.Bind(wx.EVT_KEY_UP, self.onKeyUp)
 		self.edit.Bind(wx.EVT_CHAR, self.onChar)
-		self.edit.Bind(wx.EVT_KILL_FOCUS, self.onKillFocus)
 		# 沒有取消按鈕時 wx 不會把 Esc 當取消，自己接
 		self.Bind(wx.EVT_CHAR_HOOK, self.onCharHook)
 		if initial:
@@ -252,6 +252,8 @@ class NemethDialog(wx.Dialog):
 		self.onDone = None
 		self.returnHwnd = None  # 關掉後焦點交回的視窗（Word）
 		self._finished = False
+		self.edit.Bind(wx.EVT_SET_FOCUS, self.onSetFocus)
+		self.edit.Bind(wx.EVT_KILL_FOCUS, self.onKillFocus)
 		self.Bind(wx.EVT_CLOSE, lambda e: self.finish(wx.ID_CANCEL))
 
 	def finish(self, code):
@@ -287,6 +289,7 @@ class NemethDialog(wx.Dialog):
 			wx.CallLater(150, self._bringToFront, tries + 1)
 		else:
 			log.info("nemethWord: dialog not in foreground")
+			self._sixd.resume()  # 焦點還在別的程式；切到輸入框時會再暫停
 			ui.message(_("The input box did not come to the front; press Alt+Tab to switch to it"))
 
 	def hasFocus(self):
@@ -317,16 +320,41 @@ class NemethDialog(wx.Dialog):
 		if code in SIX_KEYS:
 			self._down.discard(code)
 			if not self._down and self._chord:
-				cell = chr(0x2800 | self._chord)
-				self._chord = 0
-				self.insertCell(cell)
+				chord, self._chord = self._chord, 0
+				self._doChord(chord)
 			return
+		evt.Skip()
+
+	def _doChord(self, chord):
+		if chord & 0x3F:
+			# 打字時碰到 A、; 不算
+			self.insertCell(chr(0x2800 | chord & 0x3F))
+		elif chord == 0x40:
+			# 照倒退鍵走 NVDA 的流程，會念出刪掉的那一方
+			wx.CallAfter(self._backspace)
+		elif chord == 0x80:
+			wx.CallAfter(self.onEnter)
+		else:
+			wx.CallAfter(self.newLine)
+
+	@staticmethod
+	def _backspace():
+		from keyboardHandler import KeyboardInputGesture
+
+		inputCore.manager.emulateGesture(KeyboardInputGesture.fromName("backspace"))
+
+	def onSetFocus(self, evt):
+		# 切回輸入框：豪點再暫停（關掉的途中不用）
+		if not self._finished:
+			self._sixd.pause()
 		evt.Skip()
 
 	def onKillFocus(self, evt):
 		# 六點鍵還按著就切走視窗，放開的事件收不到：清掉，不然回來後下一方會多出點位
 		self._down.clear()
 		self._chord = 0
+		# 輸入框還開著就切到別的程式：豪點要能用（2026-12-29 使用者以為豪點卡住）
+		self._sixd.resume()
 		evt.Skip()
 
 	def onChar(self, evt):
@@ -382,31 +410,34 @@ class NemethDialog(wx.Dialog):
 	def onEnterKey(self, evt):
 		# Enter 送出；Ctrl+Enter 換行（聯立方程式、矩陣的下一列）
 		if evt.ControlDown():
-			pos = self.edit.GetInsertionPoint()
-			before = self.edit.GetValue()
-			self.edit.WriteText("\n")
+			self.newLine()
+		else:
+			self.onEnter()
+
+	def newLine(self):
+		pos = self.edit.GetInsertionPoint()
+		before = self.edit.GetValue()
+		self.edit.WriteText("\n")
+		value = self.edit.GetValue()
+		if value.count("\n") == before.count("\n"):
+			# WriteText 沒插進去（2026-12-12 實測）：整個重設
+			y, x = self._rowAt(pos)
+			lines = before.split("\n")
+			if y < len(lines):
+				lines[y:y + 1] = [lines[y][:x], lines[y][x:]]
+				self.edit.SetValue("\n".join(lines))
+				self.edit.SetInsertionPoint(self._posOf(lines, y + 1, 0))
+			else:
+				self.edit.SetValue(before + "\n")
+				self.edit.SetInsertionPointEnd()
 			value = self.edit.GetValue()
-			if value.count("\n") == before.count("\n"):
-				# WriteText 沒插進去（2026-12-12 實測）：整個重設
-				y, x = self._rowAt(pos)
-				lines = before.split("\n")
-				if y < len(lines):
-					lines[y:y + 1] = [lines[y][:x], lines[y][x:]]
-					self.edit.SetValue("\n".join(lines))
-					self.edit.SetInsertionPoint(self._posOf(lines, y + 1, 0))
-				else:
-					self.edit.SetValue(before + "\n")
-					self.edit.SetInsertionPointEnd()
-				value = self.edit.GetValue()
-			style = ctypes.windll.user32.GetWindowLongW(self.edit.GetHandle(), -16)
-			log.info("nemethWord: new line, multiline %s style %#x, %d lines %r" % (
-				self.edit.IsMultiLine(), style & 0xFFFFFFFF, self.edit.GetNumberOfLines(), value))
-			self._fitLines()
-			y, x = self._rowAt(self.edit.GetInsertionPoint())
-			# Translators: spoken after Ctrl+Enter: the line the cursor is now on.
-			ui.message(_("line %d") % (y + 1))
-			return
-		self.onEnter()
+		style = ctypes.windll.user32.GetWindowLongW(self.edit.GetHandle(), -16)
+		log.info("nemethWord: new line, multiline %s style %#x, %d lines %r" % (
+			self.edit.IsMultiLine(), style & 0xFFFFFFFF, self.edit.GetNumberOfLines(), value))
+		self._fitLines()
+		y, x = self._rowAt(self.edit.GetInsertionPoint())
+		# Translators: spoken after Ctrl+Enter: the line the cursor is now on.
+		ui.message(_("line %d") % (y + 1))
 
 	def onEnter(self):
 		lines = self.edit.GetValue().replace("\r", "").replace(" ", BLANK).split("\n")
