@@ -5,7 +5,7 @@
 # See the file COPYING.txt for more details.
 #
 # 測試版發在 GitHub 的「預先發行版」，releases/latest 看不到，所以查 Release 清單，
-# 取第一個不是草稿的版本。
+# 取最新的一個。裝的是正式版時只看正式版，裝的是測試版（版本號有「-」）才連測試版一起看。
 
 import json
 import os
@@ -24,7 +24,7 @@ from logHandler import log
 addonHandler.initTranslation()
 
 REPO = "hurthuang/NVDA-nemethWord"
-RELEASES_API = "https://api.github.com/repos/%s/releases?per_page=10" % REPO
+RELEASES_API = "https://api.github.com/repos/%s/releases?per_page=30" % REPO
 RELEASES_PAGE = "https://github.com/%s/releases" % REPO
 _UA = "nemethWord-update-check"
 
@@ -54,13 +54,18 @@ def _fromStore():
 		return False
 
 
-def _latestRelease():
+def _isPrerelease(r):
+	return bool(r.get("prerelease")) or "-" in (r.get("tag_name") or "")
+
+
+def _latestRelease(current):
+	beta = "-" in current
 	req = urllib.request.Request(RELEASES_API, headers={"User-Agent": _UA, "Accept": "application/vnd.github+json"})
 	with urllib.request.urlopen(req, timeout=10) as resp:
 		releases = json.loads(resp.read().decode("utf-8"))
 	best = None
 	for r in releases:
-		if r.get("draft"):
+		if r.get("draft") or (not beta and _isPrerelease(r)):
 			continue
 		if best is None or parseVersion(r.get("tag_name")) > parseVersion(best.get("tag_name")):
 			best = r
@@ -75,7 +80,7 @@ def checkWorker(silent=False):
 		return
 	current = currentVersion()
 	try:
-		data = _latestRelease()
+		data = _latestRelease(current)
 	except Exception as e:
 		log.info("nemethWord: update check failed: %s" % e)
 		if not silent:

@@ -22,7 +22,7 @@
 
 到 [Releases](https://github.com/hurthuang/NVDA-nemethWord/releases) 下載最新的 `nemethWord-<版本>.nvda-addon`，在檔案上按 Enter，照 NVDA 的提示安裝並重新啟動 NVDA。
 
-NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要不要下載安裝。從 NVDA 附加元件商店安裝的話，更新交給商店。
+NVDA 啟動後會在背景檢查一次有沒有新版本，有新版才會問要不要下載安裝。裝的是正式版就只通知正式版，裝的是測試版才會連新的測試版一起通知。從 NVDA 附加元件商店安裝的話，更新交給商店。
 
 ## 快速鍵
 
