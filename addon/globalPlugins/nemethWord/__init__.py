@@ -468,6 +468,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		except Exception:
 			log.exception("nemethWord: settings")
 		self._applySettings()
+		try:
+			from . import wordomml
+
+			wordomml.install()
+		except Exception:
+			log.exception("nemethWord: Word object model equation reading")
 		wx.CallLater(4000, self._askRemoveOld)
 
 	def _applySettings(self):
@@ -511,9 +517,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			except Exception:
 				log.exception("nemethWord: unregister decide_executeGesture")
 		try:
-			from . import mathtype
+			from . import mathtype, wordomml
 
 			mathtype.uninstall()
+			wordomml.uninstall()
 			settings.onChanged = None
 			settings.unregister()
 		except Exception:
@@ -558,6 +565,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		info = {"where": app.appName if app else "?"}
 		try:
 			if self._inWord():
+				from NVDAObjects.UIA import UIA
+
+				# NVDA 這時實際用哪條路讀 Word（設定值看不出來：舊版 Word 會自動改走物件模型）
+				info["where"] += " (UI Automation)" if isinstance(focus, UIA) else " (Word object model)"
 				info["doc"], info["docLabel"] = report.wordDocument(wordMath.getWordApp(focus))
 			elif self._inLibreOffice():
 				name = libreoffice.documentName(focus)
@@ -1054,6 +1065,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: %s %r" % ("edit" if edit else "insert", latex))
 			ui.message(_("Changing the equation in Word failed") if edit else _("Inserting into Word failed"))
 			return
+		from . import wordomml
+
+		wordomml.clearCache()
 		log.info("nemethWord: %s -> %s ; built %r at %s-%s" % (brl, latex, built, om.Range.Start, om.Range.End))
 		if "\\" in built:
 			# 留下的指令名稱說出來：整串都沒轉多半是輸入格式不對，只剩一個指令是這版 Word 不認得
