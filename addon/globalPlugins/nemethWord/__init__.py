@@ -500,11 +500,24 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			log.exception("nemethWord: settings")
 		self._applySettings()
 		try:
+			# 要在 wordomml 之前掛上：它從這裡拿數學式前後的文字
+			from . import symbolfont
+
+			symbolfont.install()
+		except Exception:
+			log.exception("nemethWord: Word symbol reading")
+		try:
 			from . import wordomml
 
 			wordomml.install()
 		except Exception:
 			log.exception("nemethWord: Word object model equation reading")
+		try:
+			from . import scriptspeech
+
+			scriptspeech.install()
+		except Exception:
+			log.exception("nemethWord: superscript reading")
 		wx.CallLater(4000, self._askRemoveOld)
 
 	def _applySettings(self):
@@ -548,10 +561,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			except Exception:
 				log.exception("nemethWord: unregister decide_executeGesture")
 		try:
-			from . import mathtype, wordomml
+			from . import mathtype, scriptspeech, symbolfont, wordomml
 
+			scriptspeech.uninstall()
 			mathtype.uninstall()
 			wordomml.uninstall()
+			symbolfont.uninstall()
 			settings.onChanged = None
 			settings.unregister()
 		except Exception:

@@ -119,9 +119,20 @@ def _isInner(rng, f):
 def eqMathMlForField(textInfo, obj):
 	"""UIA 的 EQ 欄位 → MathML；不是算式（注音、圈號）就回 None；
 	包在別的 EQ 欄位裡的回空字串：外層已經念出、顯示整個算式，這個不要再顯示（NVDA 的點字會往外層裡面找到它）"""
-	from .. import eqfield
+	from .. import eqfield, symbolfont
 
-	doc, rng = wordRange(textInfo.obj, obj.UIAElement)
+	docObj = textInfo.obj
+	tp = docObj.UIATextPattern
+	pos = tp.RangeFromChild(obj.UIAElement).CompareEndpoints(_START, tp.DocumentRange, _START)
+	para = symbolfont.paragraphAt(docObj, pos)
+	field = para and para.fieldAt(pos)
+	if field:  # 課文的注音一段有上百個欄位：整段的欄位碼一次問完，不要每個欄位都去問 Word
+		top = para.outer(field)
+		if not symbolfont.isEq(top.code) or symbolfont.isZhuyin(top.code):
+			return None
+		if top is not field:
+			return None if eqfield.toLatex(top.code) is None else ""
+	doc, rng = wordRange(docObj, obj.UIAElement)
 	if rng.Fields.Count < 1:
 		return None
 	f = rng.Fields(1)
@@ -133,7 +144,7 @@ def eqMathMlForField(textInfo, obj):
 	hit = _cache.get(key)
 	if hit and now - hit[0] < CACHE_SECONDS:
 		return hit[1]
-	if _isInner(rng, f):
+	if not field and _isInner(rng, f):
 		mathMl = ""
 	else:
 		latex = eqfield.toLatex(codeWithScripts(code))
@@ -175,6 +186,11 @@ def _ensurePatched():
 				field.pop("content", None)
 				if mathMl:
 					field["mathml"] = mathMl
+			elif name == "eq":
+				# 題號、圈號、注音：字由 symbolfont 補上，不要再念「圖片 eq」
+				field["role"] = controlTypes.Role.STATICTEXT
+				field.pop("content", None)
+				field.pop("name", None)
 			break
 		return field
 
